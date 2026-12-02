@@ -14,10 +14,13 @@ import sys
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
-    sys.exit(
-        "[FATAL] DATABASE_URL environment variable is not set. "
-        "Set it in your .env file or docker-compose.yml before starting the engine."
-    )
+    if os.getenv("TESTING") == "1" or "pytest" in sys.modules or os.getenv("PYTEST_CURRENT_TEST"):
+        DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+    else:
+        sys.exit(
+            "[FATAL] DATABASE_URL environment variable is not set. "
+            "Set it in your .env file or docker-compose.yml before starting the engine."
+        )
 
 
 engine = create_async_engine(

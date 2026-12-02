@@ -1,4 +1,3 @@
-
 try:
     from .ssh_bruteforce import SSHBruteForceModule
 except ImportError:
@@ -11,16 +10,22 @@ from .apt_killchain import APTKillChainModule
 from .recon_exposure import ReconExposureModule
 from .impact_sim_safe import ImpactSimModule
 from .vuln_scanner import VulnScannerModule
+from .cloud.aws_imds import AWSIMDSModule
+from .cloud.aws_iam_escalation import AWSIAMEscalationModule
+from .cloud.aws_s3_audit import AWSS3AuditModule
 
 MODULE_REGISTRY = {
     OWASPWebModule.MODULE_NAME:           OWASPWebModule,
     PrivEscModule.MODULE_NAME:            PrivEscModule,
-    WAFDetectionModule.MODULE_NAME:         WAFDetectionModule,
+    WAFDetectionModule.MODULE_NAME:       WAFDetectionModule,
     ReconExposureModule.MODULE_NAME:      ReconExposureModule,
     ImpactSimModule.MODULE_NAME:          ImpactSimModule,
     NmapScanModule.MODULE_NAME:           NmapScanModule,
     APTKillChainModule.MODULE_NAME:       APTKillChainModule,
     VulnScannerModule.MODULE_NAME:        VulnScannerModule,
+    AWSIMDSModule.MODULE_NAME:            AWSIMDSModule,
+    AWSIAMEscalationModule.MODULE_NAME:   AWSIAMEscalationModule,
+    AWSS3AuditModule.MODULE_NAME:         AWSS3AuditModule,
 }
 
 if SSHBruteForceModule:

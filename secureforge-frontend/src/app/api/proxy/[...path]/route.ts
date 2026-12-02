@@ -16,6 +16,11 @@ const ALLOWED_PATH_PREFIXES = [
   "api/v1/recon",
   "api/v1/health",
   "api/v1/ws",
+  "api/v1/schedules",
+  "api/v1/scenarios",
+  "api/v1/phishing",
+  "api/v1/cloud",
+  "api/v1/api-audit",
 ];
 
 // H4 fix: only forward safe, non-sensitive headers

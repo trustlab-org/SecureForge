@@ -7,7 +7,10 @@ import asyncio
 import logging
 import json
 import os
-import redis.asyncio as redis
+try:
+    import redis.asyncio as redis
+except ImportError:
+    redis = None
 from collections import defaultdict
 from datetime import datetime
 from typing import Callable, Dict, List
@@ -25,7 +28,7 @@ class EventBus:
         self.repo = EventsRepository()
         self.redis_client = None
         redis_url = os.getenv("REDIS_URL")
-        if redis_url:
+        if redis_url and redis is not None:
             self.redis_client = redis.from_url(redis_url)
 
     def subscribe(self, event_type: str, handler: Callable):

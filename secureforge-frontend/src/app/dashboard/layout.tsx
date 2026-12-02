@@ -18,19 +18,28 @@ import {
   Clock,
   Cpu,
   ChevronRight,
+  Workflow,
+  Cloud,
+  Mail,
+  FileCode,
 } from "lucide-react";
 
 const navigation = [
   { name: "Launch Center",      href: "/dashboard/launch",         icon: Rocket,      group: "Operations" },
   { name: "Live Operations",    href: "/dashboard/realtime",       icon: Activity,    group: "Operations" },
+  { name: "Schedules",          href: "/dashboard/schedules",      icon: Clock,       group: "Operations" },
+  { name: "Scenario Builder",   href: "/dashboard/scenarios",      icon: Workflow,    group: "Operations" },
   { name: "MITRE ATT&CK",      href: "/dashboard/mitre",          icon: Target,      group: "Intelligence" },
   { name: "SOC Validation",     href: "/dashboard/soc",            icon: ShieldCheck, group: "Intelligence" },
   { name: "Analytics",          href: "/dashboard/analytics",      icon: BarChart3,   group: "Intelligence" },
+  { name: "Cloud Vectors",      href: "/dashboard/cloud",          icon: Cloud,       group: "Adversary Suites" },
+  { name: "Phishing Suite",     href: "/dashboard/phishing",       icon: Mail,        group: "Adversary Suites" },
+  { name: "API Security Audit", href: "/dashboard/api-audit",      icon: FileCode,    group: "Adversary Suites" },
   { name: "Infrastructure",     href: "/dashboard/infrastructure", icon: HardDrive,   group: "Platform" },
   { name: "Reports & Alerts",   href: "/dashboard/alerts",         icon: Bell,        group: "Platform" },
 ];
 
-const groups = ["Operations", "Intelligence", "Platform"];
+const groups = ["Operations", "Adversary Suites", "Intelligence", "Platform"];
 
 function LiveClock() {
   const [time, setTime] = useState("");
