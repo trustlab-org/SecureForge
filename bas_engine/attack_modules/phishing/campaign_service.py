@@ -5,7 +5,7 @@ Manages lure templates, recipient tokenization, email delivery simulation, and a
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +32,7 @@ LURE_TEMPLATES = [
             "<p><a href='{{CLICK_URL}}' style='display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;'>Retain Current Password Here</a></p>"
             "<p>If you fail to renew your password, you will be locked out of company VPN and email services.</p>"
             "<img src='{{TRACKING_PIXEL_URL}}' width='1' height='1' style='display:none;' />"
-        )
+        ),
     },
     {
         "id": "cloud_billing_alert",
@@ -45,7 +45,7 @@ LURE_TEMPLATES = [
             "<p>Unusual GPU compute instance activity was detected on your root production AWS account exceeding threshold by 420%.</p>"
             "<p><a href='{{CLICK_URL}}' style='display:inline-block;padding:10px 18px;background:#d97706;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;'>Review & Revoke Compromised IAM Access Keys</a></p>"
             "<img src='{{TRACKING_PIXEL_URL}}' width='1' height='1' style='display:none;' />"
-        )
+        ),
     },
     {
         "id": "urgent_doc_sign",
@@ -58,12 +58,34 @@ LURE_TEMPLATES = [
             "<p>Please review and electronically sign the attached compensation adjustment document.</p>"
             "<p><a href='{{CLICK_URL}}' style='display:inline-block;padding:10px 18px;background:#059669;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;'>Review Document Securely</a></p>"
             "<img src='{{TRACKING_PIXEL_URL}}' width='1' height='1' style='display:none;' />"
-        )
-    }
+        ),
+    },
 ]
+
+_TEMPLATES_BY_ID = {t["id"]: t for t in LURE_TEMPLATES}
 
 
 class PhishingCampaignService:
+
+    @staticmethod
+    def get_template(template_id: str) -> Dict[str, str]:
+        tmpl = _TEMPLATES_BY_ID.get(template_id)
+        if not tmpl:
+            valid = ", ".join(sorted(_TEMPLATES_BY_ID.keys()))
+            raise ValueError(f"Unknown phishing template '{template_id}'. Valid templates: {valid}")
+        return tmpl
+
+    @staticmethod
+    def render_lure_html(template_id: str, base_url: str, tracking_token: str) -> str:
+        tmpl = PhishingCampaignService.get_template(template_id)
+        clean_base = base_url.rstrip("/")
+        click_url = f"{clean_base}/api/v1/phishing/track/click/{tracking_token}"
+        pixel_url = f"{clean_base}/api/v1/phishing/track/open/{tracking_token}"
+        return (
+            tmpl["html_body"]
+            .replace("{{CLICK_URL}}", click_url)
+            .replace("{{TRACKING_PIXEL_URL}}", pixel_url)
+        )
 
     @staticmethod
     async def list_campaigns(session: AsyncSession) -> List[PhishingCampaignDB]:
@@ -83,9 +105,9 @@ class PhishingCampaignService:
         name: str,
         template_id: str,
         targets: List[Dict[str, str]],
-        created_by: str = "Operator"
+        created_by: str = "Operator",
     ) -> PhishingCampaignDB:
-        tmpl = next((t for t in LURE_TEMPLATES if t["id"] == template_id), LURE_TEMPLATES[0])
+        tmpl = PhishingCampaignService.get_template(template_id)
         campaign = PhishingCampaignDB(
             name=name,
             template_id=tmpl["id"],
@@ -97,7 +119,7 @@ class PhishingCampaignService:
             opened_count=0,
             clicked_count=0,
             submitted_count=0,
-            created_by=created_by
+            created_by=created_by,
         )
         session.add(campaign)
         await session.flush()
@@ -109,9 +131,9 @@ class PhishingCampaignService:
                 first_name=t.get("first_name", "Valued"),
                 last_name=t.get("last_name", "Employee"),
                 department=t.get("department", "Engineering"),
-                tracking_token=str(uuid.uuid4()).replace("-", ""),
+                tracking_token=uuid.uuid4().hex,
                 status="SENT",
-                sent_at=_utcnow()
+                sent_at=_utcnow(),
             )
             session.add(target_record)
 
@@ -132,7 +154,6 @@ class PhishingCampaignService:
             if target.status == "SENT":
                 target.status = "OPENED"
 
-            # increment campaign counter
             c_stmt = (
                 update(PhishingCampaignDB)
                 .where(PhishingCampaignDB.id == target.campaign_id)

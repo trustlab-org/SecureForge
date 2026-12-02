@@ -1,20 +1,21 @@
 """
 Pydantic schemas for Visual Attack Scenario (DAG) Builder.
 """
-from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ScenarioNode(BaseModel):
     id: str
-    type: str  # moduleNode, conditionNode, triggerNode
-    data: Dict[str, Any]
-    position: Dict[str, float]
+    type: str  # moduleNode, conditionNode, triggerNode, actionNode
+    data: Dict[str, Any] = Field(default_factory=dict)
+    position: Optional[Dict[str, float]] = None
 
 
 class ScenarioEdge(BaseModel):
-    id: str
+    id: Optional[str] = None
     source: str
     target: str
     sourceHandle: Optional[str] = None
@@ -45,6 +46,8 @@ class ScenarioUpdate(BaseModel):
 
 
 class ScenarioResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     name: str
     description: Optional[str] = None
@@ -55,9 +58,6 @@ class ScenarioResponse(BaseModel):
     created_by: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
 
 
 class ScenarioExecuteRequest(BaseModel):

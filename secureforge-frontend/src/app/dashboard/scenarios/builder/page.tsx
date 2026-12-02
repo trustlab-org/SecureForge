@@ -74,7 +74,7 @@ const PALETTE_ITEMS = [
     subtitle: "Cloud Misconfig & PrivEsc",
     color: "from-amber-500/20 to-orange-500/20 text-amber-400 border-amber-500/30",
     icon: Layers,
-    defaultData: { module_id: "cloud_iam_esc", target: "aws-production" }
+    defaultData: { module_id: "aws_iam_escalation", target: "aws-production" }
   },
   {
     type: "moduleNode" as const,
@@ -178,26 +178,31 @@ function ScenarioBuilderContent() {
   const dragOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
-    if (existingId) {
-      loadScenario(existingId);
-    }
-  }, [existingId]);
+    if (!existingId) return;
+    let cancelled = false;
 
-  async function loadScenario(id: string) {
-    try {
-      const res = await api.getScenario(id);
-      const data = res.data || res;
-      setName(data.name || name);
-      setDescription(data.description || description);
-      setTarget(data.target || target);
-      if (data.graph_data?.nodes?.length) {
-        setNodes(data.graph_data.nodes);
-        setEdges(data.graph_data.edges || []);
+    async function fetchScenario(id: string) {
+      try {
+        const res = await api.getScenario(id);
+        if (cancelled) return;
+        const data = res.data || res;
+        if (data.name) setName(data.name);
+        if (data.description) setDescription(data.description);
+        if (data.target) setTarget(data.target);
+        if (data.graph_data?.nodes?.length) {
+          setNodes(data.graph_data.nodes);
+          setEdges(data.graph_data.edges || []);
+        }
+      } catch (err) {
+        console.error("Failed to load scenario:", err);
       }
-    } catch (err) {
-      console.error("Failed to load scenario:", err);
     }
-  }
+
+    fetchScenario(existingId);
+    return () => {
+      cancelled = true;
+    };
+  }, [existingId]);
 
   function handleAddNode(palette: typeof PALETTE_ITEMS[0]) {
     const newId = `node-${Date.now()}`;
@@ -297,14 +302,44 @@ function ScenarioBuilderContent() {
   async function handleExecute() {
     try {
       setIsRunning(true);
-      // Animate nodes execution
-      for (const node of nodes) {
-        setNodes(prev => prev.map(n => n.id === node.id ? { ...n, status: "RUNNING" } : n));
-        await new Promise(r => setTimeout(r, 600));
-        setNodes(prev => prev.map(n => n.id === node.id ? { ...n, status: "COMPLETED" } : n));
+      setNodes(prev => prev.map(n => ({ ...n, status: "RUNNING" })));
+
+      const graphData = { nodes, edges };
+      let scenarioId = existingId;
+      if (scenarioId) {
+        await api.updateScenario(scenarioId, {
+          name,
+          description,
+          target,
+          graph_data: graphData,
+        });
+      } else {
+        const created = await api.createScenario({
+          name,
+          description,
+          target,
+          graph_data: graphData,
+        });
+        scenarioId = created.id;
       }
-      alert("DAG Scenario execution simulation finished! Realtime events broadcasted.");
+
+      const res = await api.executeScenario(scenarioId!, { target });
+      const nodeStates: Record<string, CanvasNode["status"]> =
+        res?.execution?.node_states || {};
+      setNodes(prev =>
+        prev.map(n => ({
+          ...n,
+          status: nodeStates[n.id] || "COMPLETED",
+        }))
+      );
+      alert(
+        `DAG Scenario "${name}" executed (${res?.execution?.status || "completed"}).`
+      );
+      if (!existingId && scenarioId) {
+        router.replace(`/dashboard/scenarios/builder?id=${scenarioId}`);
+      }
     } catch (err: any) {
+      setNodes(prev => prev.map(n => ({ ...n, status: "FAILED" })));
       alert(`Run failed: ${err.message || err}`);
     } finally {
       setIsRunning(false);

@@ -2,23 +2,28 @@
 API Security Audit endpoints.
 OpenAPI / Swagger spec ingestion, scoping verification, and OWASP API Top 10 automated testing.
 """
-import aiohttp
-import json
 import logging
-from typing import List, Optional, Dict, Any
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+import aiohttp
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from bas_engine.attack_modules.api_audit.api_scanner import APISecurityScanner
+from bas_engine.attack_modules.api_audit.openapi_parser import OpenAPIParser
+from bas_engine.core.scoping import ScopingValidator
 from bas_engine.database.connection import AsyncSessionLocal
 from bas_engine.database.models import ApiAuditScanDB
-from bas_engine.core.scoping import ScopingValidator
-from bas_engine.attack_modules.api_audit.openapi_parser import OpenAPIParser
-from bas_engine.attack_modules.api_audit.api_scanner import APISecurityScanner
 
 router = APIRouter()
 logger = logging.getLogger("secureforge.api.api_audit")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def get_db():
@@ -50,7 +55,7 @@ async def list_scans(db: AsyncSession = Depends(get_db)):
             "stats": s.stats or {},
             "findings_count": len(s.vulnerabilities_found or []),
             "created_by": s.created_by,
-            "created_at": s.created_at.isoformat() if s.created_at else None
+            "created_at": s.created_at.isoformat() if s.created_at else None,
         }
         for s in scans
     ]
@@ -60,16 +65,21 @@ async def list_scans(db: AsyncSession = Depends(get_db)):
 async def start_scan(
     payload: ApiScanCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """Launch an automated OpenAPI security audit scan."""
     creator = getattr(request.state, "role", "Operator")
 
-    # 1. Scope Verification
+    # 1. Scope & URL Verification for target_url and optional spec_url (prevent SSRF)
     validator = ScopingValidator()
-    in_scope, reason = validator.is_target_in_scope(payload.target_url)
+    in_scope, reason = validator.validate_url(payload.target_url)
     if not in_scope:
         raise HTTPException(status_code=400, detail=f"Target URL is out of authorized scope: {reason}")
+
+    if payload.spec_url:
+        spec_ok, spec_reason = validator.validate_url(payload.spec_url)
+        if not spec_ok:
+            raise HTTPException(status_code=400, detail=f"Spec URL is out of authorized scope: {spec_reason}")
 
     # 2. Extract or Fetch OpenAPI Specification
     spec_data = payload.spec_json
@@ -77,36 +87,34 @@ async def start_scan(
 
     if not spec_data and payload.spec_url:
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(payload.spec_url, timeout=5) as resp:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                async with session.get(payload.spec_url) as resp:
                     if resp.status == 200:
-                        spec_data = await resp.json()
+                        spec_data = await resp.json(content_type=None)
                         spec_format = "openapi_url"
         except Exception as e:
             logger.debug(f"Failed to fetch remote spec from {payload.spec_url}: {e}")
 
-    # Fallback default endpoints if spec couldn't be loaded
-    endpoints = []
     if spec_data:
         endpoints = OpenAPIParser.parse_spec(spec_data, base_url=payload.target_url)
     else:
-        # Standard common API routes to test
         endpoints = [
             {"path": "/api/v1/health", "method": "GET", "has_auth": False},
             {"path": "/api/v1/simulations", "method": "GET", "has_auth": True},
             {"path": "/api/v1/modules", "method": "GET", "has_auth": True},
             {"path": "/api/v1/results/1", "method": "GET", "has_auth": True},
-            {"path": "/docs", "method": "GET", "has_auth": False}
+            {"path": "/docs", "method": "GET", "has_auth": False},
         ]
 
-    # Create Scan Record
     scan = ApiAuditScanDB(
         name=payload.name,
         target_url=payload.target_url,
         spec_url=payload.spec_url,
         spec_format=spec_format,
         status="RUNNING",
-        created_by=creator
+        options=payload.options or {},
+        created_by=creator,
+        started_at=_utcnow(),
     )
     db.add(scan)
     await db.commit()
@@ -114,26 +122,32 @@ async def start_scan(
 
     # 3. Execute Scan Battery
     scanner = APISecurityScanner()
-    scan_results = await scanner.scan_endpoints(
-        target_url=payload.target_url,
-        endpoints=endpoints,
-        options=payload.options
-    )
-
-    # Update DB record with completed results
-    scan.status = "COMPLETED"
-    scan.endpoints_scanned = scan_results.get("endpoints_scanned", [])
-    scan.vulnerabilities_found = scan_results.get("vulnerabilities_found", [])
-    scan.stats = scan_results.get("stats", {})
-    await db.commit()
-    await db.refresh(scan)
+    try:
+        scan_results = await scanner.scan_endpoints(
+            target_url=payload.target_url,
+            endpoints=endpoints,
+            options=payload.options,
+        )
+        scan.status = "COMPLETED"
+        scan.endpoints_scanned = scan_results.get("endpoints_scanned", [])
+        scan.vulnerabilities_found = scan_results.get("vulnerabilities_found", [])
+        scan.stats = scan_results.get("stats", {})
+        scan.finished_at = _utcnow()
+        await db.commit()
+        await db.refresh(scan)
+    except Exception as exc:
+        logger.error(f"API audit scan {scan.id} failed: {exc}")
+        scan.status = "FAILED"
+        scan.finished_at = _utcnow()
+        await db.commit()
+        raise HTTPException(status_code=500, detail=f"API audit scan failed: {exc}")
 
     return {
         "status": "success",
         "scan_id": scan.id,
         "name": scan.name,
         "stats": scan.stats,
-        "findings": scan.vulnerabilities_found
+        "findings": scan.vulnerabilities_found,
     }
 
 
@@ -156,5 +170,5 @@ async def get_scan_details(scan_id: str, db: AsyncSession = Depends(get_db)):
         "endpoints_scanned": scan.endpoints_scanned or [],
         "vulnerabilities_found": scan.vulnerabilities_found or [],
         "created_by": scan.created_by,
-        "created_at": scan.created_at.isoformat() if scan.created_at else None
+        "created_at": scan.created_at.isoformat() if scan.created_at else None,
     }

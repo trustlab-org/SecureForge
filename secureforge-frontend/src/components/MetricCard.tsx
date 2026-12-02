@@ -9,6 +9,12 @@ interface MetricCardProps {
   color?: "purple" | "red" | "green" | "amber";
 }
 
+const TREND_BADGES: Record<string, { label: string; cls: string }> = {
+  healthy: { label: "Healthy", cls: "text-emerald-400" },
+  warning: { label: "Elevated", cls: "text-amber-400" },
+  critical: { label: "Critical", cls: "text-rose-400" },
+};
+
 export default function MetricCard({
   title,
   value,
@@ -27,6 +33,13 @@ export default function MetricCard({
     amber:
       "from-amber-500/20 to-amber-700/5 border-amber-500/20",
   };
+
+  const valueSizeClass =
+    typeof value === "string" && value.length > 7
+      ? "text-2xl xl:text-3xl"
+      : "text-4xl xl:text-5xl";
+
+  const trendBadge = trend ? TREND_BADGES[trend.toLowerCase()] : undefined;
 
   return (
     <div
@@ -50,7 +63,7 @@ export default function MetricCard({
         <Icon className="w-5 h-5 text-white/50" />
       </div>
 
-      <h3 className="mt-4 text-5xl font-bold text-white">
+      <h3 className={`mt-4 ${valueSizeClass} font-bold text-white break-words`}>
         {value}
       </h3>
 
@@ -61,8 +74,8 @@ export default function MetricCard({
       )}
 
       {trend && (
-        <p className="mt-2 text-sm text-white/50">
-          {trend}
+        <p className={`mt-2 text-xs font-medium ${trendBadge ? trendBadge.cls : "text-white/50"}`}>
+          {trendBadge ? trendBadge.label : trend}
         </p>
       )}
     </div>

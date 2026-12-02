@@ -32,7 +32,7 @@ from bas_engine.api.routes import (
     phishing,
     api_audit
 )
-from bas_engine.services.scheduler_service import SchedulerService
+from bas_engine.core.scheduler_service import SchedulerService
 from bas_engine.api.routes.ws import cleanup_tickets_loop
 from bas_engine.core.orchestrator import AttackOrchestrator
 from bas_engine.core.event_bus import EventBus
@@ -149,7 +149,7 @@ async def startup():
     
     # Initialize and start Continuous Scheduling Service
     app.state.scheduler_service = SchedulerService(app.state.orchestrator)
-    asyncio.create_task(app.state.scheduler_service.start_loop())
+    app.state.scheduler_task = asyncio.create_task(app.state.scheduler_service.start_loop())
     
     # --- REDIS EVENT LISTENER ---
     import json
@@ -208,6 +208,12 @@ async def startup():
 @app.on_event("shutdown")
 async def shutdown():
     logger.info("SecureForge shutting down...")
+    sched = getattr(app.state, "scheduler_service", None)
+    if sched:
+        sched.stop_loop()
+    sched_task = getattr(app.state, "scheduler_task", None)
+    if sched_task and not sched_task.done():
+        sched_task.cancel()
     await app.state.elk_client.close()
 
 # Routers
@@ -305,6 +311,11 @@ app.include_router(
     prefix="/api/v1/phishing",
     tags=["Phishing Suite"],
     dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    phishing.tracking_router,
+    prefix="/api/v1/phishing",
+    tags=["Phishing Tracking"]
 )
 app.include_router(
     api_audit.router,

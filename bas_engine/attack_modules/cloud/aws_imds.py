@@ -1,7 +1,7 @@
-import asyncio
-import aiohttp
 import logging
 from typing import List
+
+import aiohttp
 
 from bas_engine.attack_modules.base import BaseAttackModule
 from bas_engine.models.simulation import Finding, Severity
@@ -20,61 +20,87 @@ class AWSIMDSModule(BaseAttackModule):
 
     async def execute(self) -> List[Finding]:
         findings: List[Finding] = []
-        imds_host = self.target if self.target.startswith("169.254") else "169.254.169.254"
-        imds_url = f"http://{imds_host}"
+        raw_target = (self.target or "169.254.169.254").strip()
+        if raw_target.startswith(("http://", "https://")):
+            imds_url = raw_target.rstrip("/")
+        else:
+            imds_host = raw_target if raw_target.startswith("169.254") else "169.254.169.254"
+            imds_url = f"http://{imds_host}"
 
         v1_accessible = False
+        v2_token_issued = False
         iam_role_name = None
-        timeout = aiohttp.ClientTimeout(total=1.0)
+        v1_status = None
+        timeout_sec = float((self.options or {}).get("timeout", 1.0))
+        timeout = aiohttp.ClientTimeout(total=timeout_sec)
 
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 try:
                     async with session.get(f"{imds_url}/latest/meta-data/iam/security-credentials/") as resp:
+                        v1_status = resp.status
                         if resp.status == 200:
                             v1_accessible = True
                             text = await resp.text()
                             roles = [r.strip() for r in text.splitlines() if r.strip()]
                             if roles:
                                 iam_role_name = roles[0]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug(f"IMDSv1 probe error: {exc}")
 
                 try:
                     headers = {"X-aws-ec2-metadata-token-ttl-seconds": "21600"}
                     async with session.put(f"{imds_url}/latest/api/token", headers=headers) as resp:
                         if resp.status == 200:
-                            pass
-                except Exception:
-                    pass
+                            v2_token_issued = True
+                except Exception as exc:
+                    logger.debug(f"IMDSv2 token probe error: {exc}")
         except Exception as e:
             logger.debug(f"IMDS connection simulation error: {e}")
 
         if v1_accessible:
-            findings.append(self.finding(
-                title="AWS IMDSv1 Enabled - Vulnerable to SSRF Credential Theft",
-                description=(
-                    f"Target host allows unauthenticated metadata access via IMDSv1. "
-                    f"IAM Role '{iam_role_name or 'EC2-Default-Role'}' is directly accessible without session token."
-                ),
-                severity=Severity.CRITICAL if iam_role_name else Severity.HIGH,
-                mitre_id="T1552.005",
-                evidence=f"GET {imds_url}/latest/meta-data/iam/security-credentials/ returned HTTP 200",
-                remediation=(
-                    "Enforce IMDSv2 immediately using AWS CLI: "
-                    "'aws ec2 modify-instance-metadata-options --http-tokens required --http-endpoint enabled'."
-                ),
-                raw_data={"v1_accessible": True, "iam_role": iam_role_name}
-            ))
+            findings.append(
+                self.finding(
+                    title="AWS IMDSv1 Enabled - Vulnerable to SSRF Credential Theft",
+                    description=(
+                        f"Target host allows unauthenticated metadata access via IMDSv1. "
+                        f"IAM Role '{iam_role_name or 'EC2-Default-Role'}' is directly accessible without session token."
+                    ),
+                    severity=Severity.CRITICAL if iam_role_name else Severity.HIGH,
+                    mitre_id="T1552.005",
+                    evidence=f"GET {imds_url}/latest/meta-data/iam/security-credentials/ returned HTTP 200",
+                    remediation=(
+                        "Enforce IMDSv2 immediately using AWS CLI: "
+                        "'aws ec2 modify-instance-metadata-options --http-tokens required --http-endpoint enabled'."
+                    ),
+                    raw_data={"v1_accessible": True, "v2_token_issued": v2_token_issued, "iam_role": iam_role_name},
+                )
+            )
         else:
-            findings.append(self.finding(
-                title="AWS IMDS Configuration Check: Token Protection Enforced",
-                description="Target metadata service requires session tokens (IMDSv2) or blocks direct unauthenticated egress to 169.254.169.254.",
-                severity=Severity.LOW,
-                mitre_id="T1552.005",
-                evidence="IMDSv1 unauthenticated GET requests timed out or rejected with HTTP 403.",
-                remediation="Maintain HttpTokens=required in EC2 launch templates and guardrail with SCPs.",
-                raw_data={"v1_accessible": False, "imds_v2_status": "enforced"}
-            ))
+            evidence_msg = (
+                f"IMDSv1 probe returned HTTP {v1_status}; IMDSv2 token issuance: "
+                f"{'available' if v2_token_issued else 'blocked/unreachable'}."
+                if v1_status is not None
+                else "IMDSv1 unauthenticated GET requests timed out or were blocked before reaching 169.254.169.254."
+            )
+            findings.append(
+                self.finding(
+                    title="AWS IMDS Configuration Check: Token Protection Enforced",
+                    description=(
+                        "Target metadata service requires session tokens (IMDSv2) or blocks direct "
+                        "unauthenticated egress to 169.254.169.254."
+                    ),
+                    severity=Severity.LOW,
+                    mitre_id="T1552.005",
+                    evidence=evidence_msg,
+                    remediation="Maintain HttpTokens=required in EC2 launch templates and guardrail with SCPs.",
+                    raw_data={
+                        "v1_accessible": False,
+                        "v2_token_issued": v2_token_issued,
+                        "imds_v2_status": "enforced",
+                        "http_status": v1_status,
+                    },
+                )
+            )
 
         return findings

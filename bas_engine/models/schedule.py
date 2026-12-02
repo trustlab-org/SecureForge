@@ -1,16 +1,13 @@
 """
 Pydantic v2 schemas for Dynamic Simulation Schedules.
 """
-from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
-try:
-    from croniter import croniter
-    _HAS_CRONITER = True
-except ImportError:
-    croniter = None
-    _HAS_CRONITER = False
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from bas_engine.core.scheduler_service import is_valid_cron
 
 
 class ScheduleStatus(str, Enum):
@@ -32,25 +29,29 @@ class ScheduleCreate(BaseModel):
     @classmethod
     def validate_cron(cls, v: str) -> str:
         clean = v.strip()
-        if _HAS_CRONITER and croniter is not None:
-            if not croniter.is_valid(clean):
-                raise ValueError(f"Invalid cron expression: '{clean}'. Expected 5 standard fields (minute hour day month day-of-week).")
-        else:
-            if len(clean.split()) != 5 and not clean.startswith("@"):
-                raise ValueError(f"Invalid cron expression: '{clean}'. Expected 5 fields.")
+        if not is_valid_cron(clean):
+            raise ValueError(
+                f"Invalid cron expression: '{clean}'. Expected 5 standard fields (minute hour day month day-of-week) or preset."
+            )
         return clean
 
     @field_validator("modules")
     @classmethod
     def validate_modules_list(cls, v: List[str]) -> List[str]:
         if not v:
-            # If scenario_id is provided, modules can be empty, otherwise at least one required
             return v
         from bas_engine.attack_modules.registry import MODULE_REGISTRY
+
         for mod in v:
             if mod not in MODULE_REGISTRY:
                 raise ValueError(f"Invalid attack module: '{mod}'")
         return v
+
+    @model_validator(mode="after")
+    def validate_modules_or_scenario(self) -> "ScheduleCreate":
+        if not self.modules and not self.scenario_id:
+            raise ValueError("Provide at least one attack module or a scenario_id.")
+        return self
 
 
 class ScheduleUpdate(BaseModel):
@@ -69,16 +70,26 @@ class ScheduleUpdate(BaseModel):
         if v is None:
             return v
         clean = v.strip()
-        if _HAS_CRONITER and croniter is not None:
-            if not croniter.is_valid(clean):
-                raise ValueError(f"Invalid cron expression: '{clean}'.")
-        else:
-            if len(clean.split()) != 5 and not clean.startswith("@"):
-                raise ValueError(f"Invalid cron expression: '{clean}'.")
+        if not is_valid_cron(clean):
+            raise ValueError(f"Invalid cron expression: '{clean}'.")
         return clean
+
+    @field_validator("modules")
+    @classmethod
+    def validate_modules_list(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if not v:
+            return v
+        from bas_engine.attack_modules.registry import MODULE_REGISTRY
+
+        for mod in v:
+            if mod not in MODULE_REGISTRY:
+                raise ValueError(f"Invalid attack module: '{mod}'")
+        return v
 
 
 class ScheduleResponse(BaseModel):
+    model_config = ConfigDict(use_enum_values=True, from_attributes=True)
+
     id: str
     name: str
     description: Optional[str] = None
@@ -96,7 +107,3 @@ class ScheduleResponse(BaseModel):
     created_by: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
-
-    class Config:
-        use_enum_values = True
-        from_attributes = True
