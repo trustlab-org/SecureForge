@@ -1,0 +1,8 @@
+# Reviews are requested automatically from these owners. With "Require review
+# from Code Owners" enabled on main, their approval is required to merge.
+
+*                             @kushagrakushwah @HelixY2J
+
+# Code that generates attack traffic, and CI/automation config.
+/bas_engine/attack_modules/   @kushagrakushwah @HelixY2J
+/.github/                     @kushagrakushwah @HelixY2J

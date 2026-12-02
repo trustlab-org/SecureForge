@@ -1,0 +1,62 @@
+name: New attack module
+description: Propose a new attack module or a change to an existing one.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read "Adding an Attack Module" in CONTRIBUTING.md before opening this.
+
+  - type: input
+    id: name
+    attributes:
+      label: Module name
+      placeholder: ldap_enum
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What it simulates
+      description: The attacker behavior and what traffic it generates against the target.
+    validations:
+      required: true
+
+  - type: input
+    id: mitre
+    attributes:
+      label: MITRE ATT&CK techniques
+      placeholder: T1087.002, T1069.002
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Safe (non-destructive)
+        - Red (modifies or deletes data on the target)
+        - Both (separate safe and red variants)
+    validations:
+      required: true
+
+  - type: textarea
+    id: detection
+    attributes:
+      label: Expected detection
+      description: What should a SOC / SIEM see when this runs? Log sources, Sigma rules, etc.
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: New dependencies
+      description: Any Python packages or system binaries this would need.
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to implement this
