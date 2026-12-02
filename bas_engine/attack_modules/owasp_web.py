@@ -67,7 +67,7 @@ import string
 import time
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Dict, List, Optional, Set, Tuple, Any
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlencode, urljoin, urlparse, parse_qs
 
 import aiohttp
@@ -962,7 +962,7 @@ class OWASPWebModule(BaseAttackModule):
             locked = any(s in (429, 423, 403) for s in statuses)
             if not locked and any(s != 0 for s in statuses):
                 findings.append(self.finding(
-                    title=f"No Account Lockout / Rate Limiting on Login (A07)",
+                    title="No Account Lockout / Rate Limiting on Login (A07)",
                     description=(
                         f"Login endpoint at {form.action_url} accepted 6 consecutive failed "
                         "attempts without returning HTTP 429/423/403. Brute-force attacks "

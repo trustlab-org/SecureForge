@@ -1,17 +1,16 @@
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
 import logging
 import os
-from datetime import datetime
 from bas_engine.alerts.alert_manager import (
     process_alert
 )
 from bas_engine.api.routes.recon import (
     router as recon_router
 )
-from fastapi import WebSocket, Depends
+from fastapi import Depends
 
 
 from bas_engine.api.routes import (
@@ -28,14 +27,18 @@ from bas_engine.api.routes import (
     auth,
     reports
 )
-from bas_engine.api.routes.ws import validate_ticket, cleanup_tickets_loop
+from bas_engine.api.routes.ws import cleanup_tickets_loop
 from bas_engine.core.orchestrator import AttackOrchestrator
 from bas_engine.core.event_bus import EventBus
 from bas_engine.utils.logger import setup_logging
 from bas_engine.utils.elk_client import ELKClient
 from bas_engine.database.connection import engine, Base
-import bas_engine.database.models
+import bas_engine.database.models  # noqa: F401
 from bas_engine.api.middleware.api_key_auth import verify_api_key, verify_api_key_value, verify_jwt_token, _JWT_SECRET
+from bas_engine.api.middleware.rate_limiter import limiter
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 # Setup
 setup_logging()
@@ -48,11 +51,6 @@ app = FastAPI(
 )
 
 # NEW-M: Add SlowAPI rate limiter
-from bas_engine.api.middleware.rate_limiter import limiter
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.middleware import SlowAPIMiddleware
-
 # Rate limiter is imported from bas_engine.api.middleware.rate_limiter
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -148,7 +146,8 @@ async def startup():
     import redis.asyncio as redis_async
     async def redis_listener():
         redis_url = os.environ.get("REDIS_URL")
-        if not redis_url: return
+        if not redis_url:
+            return
         try:
             r = redis_async.from_url(redis_url)
             pubsub = r.pubsub()

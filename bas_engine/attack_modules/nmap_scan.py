@@ -1,7 +1,5 @@
 import asyncio
 import ipaddress
-import socket
-import re
 import time
 import xml.etree.ElementTree as ET
 from typing import List, Dict, Tuple, Optional

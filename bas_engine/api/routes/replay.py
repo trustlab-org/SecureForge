@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
 from bas_engine.services.replay_service import (

@@ -4,13 +4,12 @@ Unit and integration tests for Simulation Replay and Previous Events Review (Iss
 import pytest
 import uuid
 from datetime import datetime
-from unittest.mock import MagicMock, AsyncMock
+from unittest.mock import MagicMock
 from fastapi import HTTPException
 
 from bas_engine.database.connection import AsyncSessionLocal, engine, Base
 from bas_engine.database.models import EventDB, SimulationDB
 from bas_engine.services.replay_service import ReplayService
-from bas_engine.models.simulation import SimulationRequest, SimulationResult, SimulationStatus
 from bas_engine.core.orchestrator import AttackOrchestrator
 from bas_engine.core.event_bus import EventBus
 from bas_engine.api.routes.simulations import replay_simulation, get_simulation_events
@@ -127,8 +126,19 @@ async def test_simulation_replay_route_success(monkeypatch):
     req.headers.get.return_value = "127.0.0.1"
     req.client.host = "127.0.0.1"
 
+    # Mock Celery task dispatch so CI/offline test runs never hang retrying Redis
+    dispatched = []
+    from bas_engine import worker
+    monkeypatch.setattr(
+        worker.run_simulation_task,
+        "delay",
+        lambda *args, **kwargs: dispatched.append((args, kwargs)),
+    )
+
     # Call replay_simulation handler
     result = await replay_simulation(req, original_sim_id)
+
+    assert len(dispatched) == 1
 
     assert result is not None
     assert result.id != original_sim_id

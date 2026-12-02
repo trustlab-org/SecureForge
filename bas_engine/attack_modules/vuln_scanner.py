@@ -13,7 +13,7 @@ import re
 import socket
 import ipaddress
 import os
-from typing import List, Dict, Any, Optional
+from typing import List
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 
@@ -473,8 +473,6 @@ class VulnScannerModule(BaseAttackModule):
         Check username/password pairs against SSH or webmail.
         Supports single pairs (username/password) or bulk lists (credentials_list).
         """
-        import asyncssh
-        import re
         import ssl
 
         credentials_list = options.get("credentials_list", [])
@@ -518,7 +516,7 @@ class VulnScannerModule(BaseAttackModule):
                 auth_type = "webmail"
                 await self.emit_event(
                     "INFO",
-                    f"[AUTO-DETECT] target looks like a web URL, checking webmail",
+                    "[AUTO-DETECT] target looks like a web URL, checking webmail",
                 )
             else:
                 ssh_open = await self._vuln_single_is_port_open(host, ssh_port, timeout)
@@ -754,180 +752,6 @@ class VulnScannerModule(BaseAttackModule):
                 logger.error(f"Error checking credential in bulk bruteforce: {res}")
                 
         return all_findings
-
-        ssl_verify = self.options.get("ssl_verify", False)
-        if not ssl_verify:
-            self.logger.warning("⚠️ SSL Verification is disabled for C2 Fallback Scanning")
-        ssl_ctx = ssl.create_default_context()
-        if not ssl_verify:
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-
-        token_pattern = r'(?:request_token|_token|token|_csrf)'
-
-        def extract_token(body: str):
-            match = re.search(
-                r'name=["\'](' + token_pattern + r')["\'][^>]*value=["\']([^"\']{8,})["\']',
-                body,
-            )
-            if match:
-                return match.group(1), match.group(2)
-
-            match = re.search(
-                r'value=["\']([^"\']{8,})["\'][^>]*name=["\'](' + token_pattern + r')["\']',
-                body,
-            )
-            if match:
-                return match.group(2), match.group(1)
-
-            return token_field_def, None
-
-        fail_markers = [
-            "invalid_login",
-            "login failed",
-            "incorrect password",
-            "authentication failed",
-            "login_failed",
-            "unauthorized",
-        ]
-        pass_markers = [
-            "_task=mail",
-            "_task=contacts",
-            "rcmbody",
-            'id="rcmbody"',
-            "composebody",
-            "mailboxlist",
-            "logout",
-            "dashboard",
-            "welcome",
-        ]
-
-        await self.emit_event(
-            "INFO",
-            f"[WEBMAIL SINGLE CHECK] {login_url} | username={username}",
-        )
-
-        try:
-            async with aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(ssl=ssl_ctx),
-            ) as session:
-                async with session.get(
-                    login_url,
-                    timeout=aiohttp.ClientTimeout(total=timeout_s, connect=5),
-                    ssl=ssl_ctx,
-                    allow_redirects=True,
-                ) as get_resp:
-                    body_get = await get_resp.text(errors="replace")
-                    canonical_url = str(get_resp.url)
-                    is_basic_auth = get_resp.status == 401
-
-                if is_basic_auth:
-                    auth = aiohttp.BasicAuth(username, password)
-                    async with session.get(
-                        canonical_url,
-                        timeout=aiohttp.ClientTimeout(total=timeout_s, connect=5),
-                        ssl=ssl_ctx,
-                        allow_redirects=False,
-                        auth=auth,
-                    ) as auth_resp:
-                        status = auth_resp.status
-                        final_url = auth_resp.headers.get("Location", "")
-                        body_post = await auth_resp.text(errors="replace")
-                else:
-                    token_field, token_value = extract_token(body_get)
-                    post_data = {
-                        user_field: username,
-                        pass_field: password,
-                        action_field: action_value,
-                        username_param: username,
-                        password_param: password,
-                    }
-                    if token_value:
-                        post_data[token_field] = token_value
-
-                    async with session.post(
-                        canonical_url,
-                        data=post_data,
-                        timeout=aiohttp.ClientTimeout(total=timeout_s, connect=5),
-                        ssl=ssl_ctx,
-                        allow_redirects=True,
-                    ) as post_resp:
-                        status = post_resp.status
-                        final_url = str(post_resp.url)
-                        body_post = await post_resp.text(errors="replace")
-
-        except asyncio.TimeoutError:
-            return [
-                self.finding(
-                    title="Webmail Credential Check Timed Out",
-                    description=f"Timed out checking one credential pair against {login_url}.",
-                    severity=Severity.MEDIUM,
-                    mitre_id="T1110",
-                    evidence=f"Timeout: {timeout_s}s",
-                    remediation="Increase timeout or verify the login URL.",
-                    mode="safe",
-                    evidence_type="bruteforce",
-                )
-            ]
-        except Exception as exc:
-            return [
-                self.finding(
-                    title="Webmail Credential Check Error",
-                    description=f"Could not check webmail credentials: {exc}",
-                    severity=Severity.MEDIUM,
-                    mitre_id="T1110",
-                    evidence=str(exc),
-                    remediation="Verify the login URL and form field names.",
-                    mode="safe",
-                    evidence_type="bruteforce",
-                )
-            ]
-
-        body_lower = body_post.lower()
-        has_fail = any(marker in body_lower for marker in fail_markers)
-        has_pass = any(marker in body_lower for marker in pass_markers)
-        success = (
-            (status in (301, 302, 303, 307, 308) and "_task=mail" in final_url)
-            or ("_task=mail" in final_url)
-            or (has_pass and not has_fail)
-            or (is_basic_auth and status == 200 and not has_fail)
-        )
-
-        return [
-            self.finding(
-                title="Webmail Credential Valid" if success else "Webmail Credential Invalid",
-                description=f"Checked one webmail credential pair for {username} against {login_url}.",
-                severity=Severity.CRITICAL if success else Severity.INFO,
-                mitre_id="T1110.001",
-                evidence=json.dumps(
-                    {
-                        "auth_type": "webmail",
-                        "login_url": login_url,
-                        "username": username,
-                        "http_status": status,
-                        "final_url": final_url,
-                        "success": success,
-                        "body_preview": body_post[:500],
-                    },
-                    indent=2,
-                ),
-                remediation=(
-                    "Reset the account password and enforce MFA."
-                    if success
-                    else "No valid credential indicator was observed for this single pair."
-                ),
-                raw_data={
-                    "auth_type": "webmail",
-                    "login_url": login_url,
-                    "username": username,
-                    "attempts": 1,
-                    "successes": 1 if success else 0,
-                    "http_status": status,
-                },
-                mode="safe",
-                evidence_type="bruteforce",
-            )
-        ]
 
     async def _vuln_single_is_port_open(self, host: str, port: int, timeout: int) -> bool:
         try:

@@ -3,6 +3,7 @@ import json
 import socket
 import ipaddress
 import logging
+import asyncio
 import aiohttp
 import aiosmtplib
 
@@ -29,8 +30,6 @@ _INTERNAL_NETS = [
     ipaddress.ip_network("fc00::/7"),         # IPv6 private
 ]
 
-
-import asyncio
 
 async def _is_safe_webhook_url(url: str) -> bool:
     """

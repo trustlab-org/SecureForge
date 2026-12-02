@@ -13,7 +13,7 @@ async def get_infrastructure():
 
         try:
             config.load_incluster_config()
-        except:
+        except Exception:
             config.load_kube_config()
 
         v1 = client.CoreV1Api()
@@ -48,7 +48,7 @@ async def get_infrastructure():
         try:
             cpu = psutil.cpu_percent()
             mem = psutil.virtual_memory().percent
-        except:
+        except Exception:
             cpu = 0
             mem = 0
 
