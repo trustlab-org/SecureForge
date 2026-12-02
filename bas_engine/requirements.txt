@@ -4,7 +4,7 @@ pydantic==2.9.2
 aiohttp==3.10.5
 asyncssh==2.17.0
 requests==2.32.3
-websockets==13.1
+websockets==17.4
 python-multipart==0.0.9
 beautifulsoup4==4.12.3
 python-nmap==0.7.1
