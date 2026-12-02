@@ -305,14 +305,16 @@ class ReconExposureModule(BaseAttackModule):
                         decoded_bodies = [body]
                         try:
                             decoded_bodies.append(urllib.parse.unquote(body))
-                        except: pass
-                        
+                        except Exception:
+                            pass
+
                         try:
                             b64_pattern = r"(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?"
                             for b64 in re.findall(b64_pattern, body):
                                 if len(b64) > 20:
                                     decoded_bodies.append(base64.b64decode(b64).decode('utf-8', errors='ignore'))
-                        except: pass
+                        except Exception:
+                            pass
 
                         extracted = []
                         for pattern, group_idx, desc in self.CREDENTIAL_PATTERNS:

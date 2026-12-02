@@ -13,8 +13,7 @@ import os
 import secrets
 import logging
 import jwt
-from fastapi import Header, HTTPException, status, Request
-from fastapi.responses import JSONResponse
+from fastapi import HTTPException, status, Request
 
 logger = logging.getLogger("secureforge.api.auth")
 

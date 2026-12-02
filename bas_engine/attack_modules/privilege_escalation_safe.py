@@ -6,11 +6,7 @@ This module performs read‑only checks on Linux and Windows.
 No files are modified, no exploits are executed.
 """
 
-import asyncio
-import os
-import stat
 import logging
-import platform
 from typing import List
 
 from bas_engine.attack_modules.base import BaseAttackModule
@@ -149,7 +145,7 @@ class PrivEscModule(BaseAttackModule):
                 "echo $PATH | tr ':' '\\n' | xargs -I{} find {} -maxdepth 0 -writable 2>/dev/null"
             )
             if result.strip():
-                writable = [l.strip() for l in result.splitlines() if l.strip()]
+                writable = [line.strip() for line in result.splitlines() if line.strip()]
                 findings.append(self.finding(
                     title="Writable Directories in PATH",
                     description=f"{len(writable)} PATH directories are writable.",
@@ -172,7 +168,7 @@ class PrivEscModule(BaseAttackModule):
                 "find /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly "
                 "/var/spool/cron -maxdepth 1 -type f -perm -o+w 2>/dev/null"
             )
-            world_writable = [l.strip() for l in result.splitlines() if l.strip()]
+            world_writable = [line.strip() for line in result.splitlines() if line.strip()]
             if world_writable:
                 findings.append(self.finding(
                     title="World‑Writable Cron Files",

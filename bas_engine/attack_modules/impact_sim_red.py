@@ -16,12 +16,9 @@ Changes from original:
 
 import asyncio
 import aiohttp
-import os
 import time
 import uuid
-import shutil
 import logging
-import platform
 from typing import List
 from cryptography.fernet import Fernet
 
@@ -301,7 +298,7 @@ class ImpactSimModule(BaseAttackModule):
                 while time.time() - start_time < duration and sent < req_count:
                     url = f"{target}?_={uuid.uuid4().hex}"
                     try:
-                        async with session.get(url) as resp:
+                        async with session.get(url):
                             pass
                     except Exception as e:
                         logger.error(f"Impact sim red error: {e}")

@@ -1,11 +1,10 @@
 from bas_engine.models.simulation import SimulationResult
-import datetime
 
 class ReportGenerator:
 
     def generate_markdown(self, sim: SimulationResult) -> str:
         report = []
-        report.append(f"# SecureForge Simulation Report")
+        report.append("# SecureForge Simulation Report")
         report.append(f"**Simulation ID:** `{sim.id}`")
         report.append(f"**Name:** {sim.name}")
         report.append(f"**Target:** `{sim.target}`")
@@ -64,7 +63,7 @@ class ReportGenerator:
                     report.append(f"- **MITRE ID:** {f.mitre_id}")
                     report.append(f"- **Description:** {f.description}")
                     report.append(f"- **Remediation:** {f.remediation}")
-                    report.append(f"\n**Payload / Evidence:**")
+                    report.append("\n**Payload / Evidence:**")
                     report.append(f"```text\n{f.evidence}\n```")
 
         sigma_rules = validation.get("sigma_rules", []) if validation else []

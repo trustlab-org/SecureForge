@@ -1,4 +1,3 @@
-import aiohttp
 
 
 async def is_real_endpoint(

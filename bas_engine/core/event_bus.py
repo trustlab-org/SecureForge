@@ -10,7 +10,7 @@ import os
 import redis.asyncio as redis
 from collections import defaultdict
 from datetime import datetime
-from typing import Callable, Dict, List, Any
+from typing import Callable, Dict, List
 from bas_engine.repositories.events_repo import (
     EventsRepository
 )

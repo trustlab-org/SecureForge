@@ -40,10 +40,6 @@ class IntegrationCreate(BaseModel):
         if not v or len(v) > 2048:
             raise ValueError("target must be between 1 and 2048 characters.")
         
-        import urllib.parse
-
-        parsed = urllib.parse.urlparse(v)
-        hostname = parsed.hostname or v
         # Synchronous DNS resolution (socket.gethostbyname) is removed from here
         # because it blocks the event loop (NEW-F). DNS resolution and SSRF
         # checking are now handled asynchronously in the route handler below.
@@ -63,7 +59,6 @@ async def create_integration(request: Request, integration: IntegrationCreate):
     import urllib.parse
     import socket
     import ipaddress
-    import asyncio
     
     parsed = urllib.parse.urlparse(integration.target)
     hostname = parsed.hostname or integration.target

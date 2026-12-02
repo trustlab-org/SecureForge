@@ -25,7 +25,8 @@ class NetworkTopology:
 
         for host in hosts:
             host_ip = host.get("host")
-            if not host_ip: continue
+            if not host_ip:
+                continue
             
             nodes.append({
                 "id": host_ip,

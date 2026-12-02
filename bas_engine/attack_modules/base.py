@@ -24,9 +24,6 @@ from bas_engine.models.simulation import (
     Severity
 )
 
-from bas_engine.core.events.event_stream import (
-    EventStream
-)
 
 
 

@@ -11,12 +11,9 @@ Changes:
   avoiding command injection via unsanitised shell metacharacters.
 """
 
-import asyncio
 import os
 import logging
-import platform
 import shlex
-import tempfile
 from typing import List, Dict
 
 from bas_engine.attack_modules.base import BaseAttackModule

@@ -548,7 +548,6 @@ class SSHBruteForceModule(BaseAttackModule):
         batch_size      = int(self.options.get("batch_size",        10))
         attempt_delay   = float(self.options.get("attempt_delay",    2.0))
         jitter          = float(self.options.get("jitter",           1.0))
-        backoff_401     = float(self.options.get("backoff_401",     15.0))
         backoff_timeout = float(self.options.get("backoff_timeout",  8.0))
         max_retries     = int(self.options.get("max_retries",        3))
         debug_mode      = self.options.get("webmail_debug", False)
@@ -1248,10 +1247,14 @@ class SSHBruteForceModule(BaseAttackModule):
             return "disconnect"
         except Exception as e:
             err = str(e).lower()
-            if "reset by peer"        in err: return "reset"
-            if "connection lost"      in err: return "reset"
-            if "too many connections" in err: return "rate_limited"
-            if "host key"             in err: return "hostkey_failed"
+            if "reset by peer" in err:
+                return "reset"
+            if "connection lost" in err:
+                return "reset"
+            if "too many connections" in err:
+                return "rate_limited"
+            if "host key" in err:
+                return "hostkey_failed"
             await self.emit_event('INFO', f"[ERROR] {e!r}")
             return "other"
         

@@ -14,7 +14,6 @@ from bas_engine.core.event_bus import EventBus
 from bas_engine.models.simulation import (
     SimulationRequest,
     SimulationResult,
-    SimulationStatus,
     AttackModuleResult,
     SimulationSummary
 )
@@ -238,7 +237,8 @@ class AttackOrchestrator:
 
                         # Look at findings from the *current batch* only
                         for r in module_results:
-                            if isinstance(r, Exception): continue
+                            if isinstance(r, Exception):
+                                continue
                             for finding in r.findings:
                                 if finding.raw_data and "open_ports" in finding.raw_data:
                                     for port in finding.raw_data["open_ports"]:

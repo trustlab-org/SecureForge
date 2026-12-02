@@ -11,7 +11,7 @@ async def get_metrics():
         
         try:
             config.load_incluster_config()
-        except:
+        except Exception:
             config.load_kube_config()
             
         api = client.CustomObjectsApi()
@@ -52,8 +52,10 @@ async def get_metrics():
                 c_used = float(cpu_u)
                 
             m_used = float(mem_u.replace('Ki','').replace('Mi','').replace('Gi','')) if any(x in mem_u for x in ['Ki','Mi','Gi']) else 0.0
-            if 'Mi' in mem_u: m_used *= 1024
-            if 'Gi' in mem_u: m_used *= 1024 * 1024
+            if 'Mi' in mem_u:
+                m_used *= 1024
+            if 'Gi' in mem_u:
+                m_used *= 1024 * 1024
             
             cap = capacity_map.get(name, {'cpu': 1.0, 'memory': 1.0})
             

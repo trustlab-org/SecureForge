@@ -1,7 +1,6 @@
 from sqlalchemy import select, or_
 from bas_engine.database.connection import AsyncSessionLocal
-from bas_engine.database.models import EventDB, SimulationDB
-from bas_engine.models.simulation import SimulationRequest
+from bas_engine.database.models import EventDB
 import asyncio
 from datetime import datetime
 

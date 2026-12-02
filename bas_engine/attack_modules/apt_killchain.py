@@ -20,15 +20,12 @@ import aiohttp
 import asyncio
 import logging
 import urllib.parse
-import re
 import ssl
-import time
-from typing import List, Dict, Any, Optional, Set, Tuple
+from typing import List, Any
 
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
 
-from bas_engine.attack_modules.utils.endpoint_validator import is_real_endpoint
 from .base import BaseAttackModule
 from bas_engine.models.simulation import Severity
 
