@@ -139,7 +139,6 @@ bas_engine/test_email.py
 
 # SecureForge Custom Exclusions
 # -----------------------------
-tests/
 test_all_modules.py
 .env*
 !.env.example

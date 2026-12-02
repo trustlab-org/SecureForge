@@ -846,8 +846,8 @@ export default function LaunchPage() {
                           <div className="font-semibold text-white/70 mb-1">Expected JSON:</div>
                           <pre>
 [
-  {`{`}"username": "admin", "password": "123"{`}`},
-  {`{`}"username": "root", "password": "abc"{`}`}
+  {`{`}&quot;username&quot;: &quot;admin&quot;, &quot;password&quot;: &quot;123&quot;{`}`},
+  {`{`}&quot;username&quot;: &quot;root&quot;, &quot;password&quot;: &quot;abc&quot;{`}`}
 ]
                           </pre>
                         </div>
