@@ -4,6 +4,7 @@ interface MetricCardProps {
   title: string;
   value: string | number;
   icon: LucideIcon;
+  subtitle?: string;
   trend?: string;
   color?: "purple" | "red" | "green" | "amber";
 }
@@ -12,6 +13,7 @@ export default function MetricCard({
   title,
   value,
   icon: Icon,
+  subtitle,
   trend,
   color = "purple",
 }: MetricCardProps) {
@@ -52,8 +54,14 @@ export default function MetricCard({
         {value}
       </h3>
 
+      {subtitle && (
+        <p className="mt-1 text-xs text-white/50">
+          {subtitle}
+        </p>
+      )}
+
       {trend && (
-        <p className="mt-3 text-sm text-white/50">
+        <p className="mt-2 text-sm text-white/50">
           {trend}
         </p>
       )}

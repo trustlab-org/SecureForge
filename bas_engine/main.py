@@ -25,8 +25,14 @@ from bas_engine.api.routes import (
     infrastructure,
     integrations,
     auth,
-    reports
+    reports,
+    schedules,
+    scenarios,
+    cloud,
+    phishing,
+    api_audit
 )
+from bas_engine.services.scheduler_service import SchedulerService
 from bas_engine.api.routes.ws import cleanup_tickets_loop
 from bas_engine.core.orchestrator import AttackOrchestrator
 from bas_engine.core.event_bus import EventBus
@@ -79,7 +85,7 @@ async def global_api_key_middleware(request: Request, call_next):
     request.state.role = "Operator" # Default role
     path = request.url.path
     # Allow public paths and WebSocket upgrades
-    if path == "/" or path.startswith("/ws/") or path.startswith("/api/v1/health") or path.startswith("/api/v1/auth"):
+    if path == "/" or path.startswith("/ws/") or path.startswith("/api/v1/health") or path.startswith("/api/v1/auth") or path.startswith("/api/v1/phishing/track/"):
         return await call_next(request)
     # Enforce key on all other API paths
     if path.startswith("/api/v1/"):
@@ -140,6 +146,10 @@ async def startup():
     # Start WS ticket cleanup loop
     import asyncio
     asyncio.create_task(cleanup_tickets_loop())
+    
+    # Initialize and start Continuous Scheduling Service
+    app.state.scheduler_service = SchedulerService(app.state.orchestrator)
+    asyncio.create_task(app.state.scheduler_service.start_loop())
     
     # --- REDIS EVENT LISTENER ---
     import json
@@ -270,6 +280,36 @@ app.include_router(
     recon_router,
     prefix="/api/v1/recon",
     tags=["Recon"],
+    dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    schedules.router,
+    prefix="/api/v1/schedules",
+    tags=["Schedules"],
+    dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    scenarios.router,
+    prefix="/api/v1/scenarios",
+    tags=["Scenarios"],
+    dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    cloud.router,
+    prefix="/api/v1/cloud",
+    tags=["Cloud Vectors"],
+    dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    phishing.router,
+    prefix="/api/v1/phishing",
+    tags=["Phishing Suite"],
+    dependencies=[Depends(verify_api_key)]
+)
+app.include_router(
+    api_audit.router,
+    prefix="/api/v1/api-audit",
+    tags=["API Security Audit"],
     dependencies=[Depends(verify_api_key)]
 )
 
