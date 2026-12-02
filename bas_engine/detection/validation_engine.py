@@ -86,6 +86,8 @@ class DetectionValidationEngine:
                 "nist_maturity_tier": soc_score.get("nist_maturity_tier", "Tier 1: Minimal"),
                 "tactics_detected": coverage.get("tactics_detected", 0),
                 "sigma_rules_matched": coverage.get("sigma_rules_matched", 0),
+                "d3fend_mappings": soc_score.get("d3fend_mappings", []),
+                "logging_gaps": soc_score.get("logging_gaps", []),
                 "blind_spots_tactics": blindspots.get("blind_spots", []),
                 "untested_subtechniques": blindspots.get("untested_subtechniques", []),
                 "coverage_metrics": coverage.get("coverage", {}),

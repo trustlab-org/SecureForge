@@ -5,15 +5,19 @@ export function generatePdfReport(
 ) {
   const pdf = new jsPDF();
 
-  const soc =
-    simulation?.metadata
-      ?.detection_validation
-      ?.soc_score;
+  const dv = simulation?.metadata?.detection_validation ?? {};
+  const detSim = dv?.detection_simulation;
+  const attackSurf = dv?.attack_surface;
+  const legacySoc = dv?.soc_score;
 
-  const blindspots =
-    simulation?.metadata
-      ?.detection_validation
-      ?.blindspots;
+  const blindspots = dv?.blindspots;
+
+  const detectionScore =
+    detSim?.detection_score ?? legacySoc?.soc_score ?? "N/A";
+  const exposureScore =
+    attackSurf?.exposure_score ?? "N/A";
+  const ratingOrTier =
+    detSim?.nist_maturity_tier ?? legacySoc?.rating ?? "N/A";
 
   const findings =
     simulation?.module_results?.flatMap(
@@ -70,9 +74,7 @@ export function generatePdfReport(
   pdf.setFontSize(12);
 
   pdf.text(
-    `SOC Score: ${
-      soc?.soc_score ?? "N/A"
-    }`,
+    `Detection Score: ${detectionScore}`,
     20,
     y
   );
@@ -80,9 +82,15 @@ export function generatePdfReport(
   y += 8;
 
   pdf.text(
-    `Rating: ${
-      soc?.rating ?? "N/A"
-    }`,
+    `Exposure Score: ${exposureScore}`,
+    20,
+    y
+  );
+
+  y += 8;
+
+  pdf.text(
+    `NIST Tier: ${ratingOrTier}`,
     20,
     y
   );

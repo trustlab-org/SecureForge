@@ -13,6 +13,9 @@ MITRE_TACTICS = {
     "T1078": "Initial Access",
     "T1195": "Initial Access",
     "T1195.002": "Initial Access",
+    "T1566": "Initial Access",
+    "T1566.001": "Initial Access",
+    "T1566.002": "Initial Access",
 
     # ------------------------------------------------
     # EXECUTION
@@ -37,10 +40,13 @@ MITRE_TACTICS = {
     # ------------------------------------------------
 
     "T1068": "Privilege Escalation",
+    "T1078.004": "Privilege Escalation",
     "T1548": "Privilege Escalation",
     "T1548.001": "Privilege Escalation",
+    "T1548.002": "Privilege Escalation",
     "T1548.003": "Privilege Escalation",
     "T1574.007": "Privilege Escalation",
+    "T1574.009": "Privilege Escalation",
     "T1611": "Privilege Escalation",
 
     # ------------------------------------------------
@@ -58,6 +64,7 @@ MITRE_TACTICS = {
     "T1110.001": "Credential Access",
     "T1003": "Credential Access",
     "T1552": "Credential Access",
+    "T1552.005": "Credential Access",
     "T1557": "Credential Access",
 
     # ------------------------------------------------
@@ -66,6 +73,7 @@ MITRE_TACTICS = {
 
     "T1595": "Reconnaissance",
     "T1592": "Reconnaissance",
+    "T1590": "Reconnaissance",
 
     # ------------------------------------------------
     # DISCOVERY
@@ -74,7 +82,6 @@ MITRE_TACTICS = {
     "T1046": "Discovery",
     "T1087": "Discovery",
     "T1083": "Discovery",
-    "T1590": "Discovery",
 
     # ------------------------------------------------
     # LATERAL MOVEMENT
@@ -89,6 +96,7 @@ MITRE_TACTICS = {
     # ------------------------------------------------
 
     "T1114": "Collection",
+    "T1530": "Collection",
 
     # ------------------------------------------------
     # EXFILTRATION
@@ -96,7 +104,6 @@ MITRE_TACTICS = {
 
     "T1041": "Exfiltration",
     "T1020": "Exfiltration",
-    "T1530": "Exfiltration",
     # ------------------------------------------------
     # COMMAND AND CONTROL
     # ------------------------------------------------
@@ -122,10 +129,11 @@ MITRE_TACTICS = {
 
 def get_tactic(mitre_id: str):
 
-    if not mitre_id:
+    if not mitre_id or mitre_id == "N/A":
         return "Unknown"
 
-    return MITRE_TACTICS.get(
-        mitre_id,
-        "Unknown"
-    )
+    if mitre_id in MITRE_TACTICS:
+        return MITRE_TACTICS[mitre_id]
+
+    base_id = mitre_id.split(".")[0]
+    return MITRE_TACTICS.get(base_id, "Unknown")
