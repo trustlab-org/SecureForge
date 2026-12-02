@@ -90,19 +90,28 @@ class SimulationRepository:
 
                 db_sim.detection_summary = validation
 
-                # M7 fix: use .get() with safe defaults to prevent KeyError crashes
+                det_sim = validation.get("detection_simulation", {})
                 soc_score_block = validation.get("soc_score", {})
-                db_sim.soc_score = (
-                    soc_score_block.get("soc_score")
-                    if isinstance(soc_score_block, dict)
-                    else None
-                )
+                if isinstance(det_sim, dict) and "detection_score" in det_sim:
+                    db_sim.soc_score = det_sim.get("detection_score")
+                elif isinstance(soc_score_block, dict):
+                    db_sim.soc_score = soc_score_block.get("soc_score")
+                else:
+                    db_sim.soc_score = None
 
-                db_sim.coverage_data = validation.get("coverage", {})
+                db_sim.coverage_data = (
+                    det_sim.get("coverage_metrics")
+                    if isinstance(det_sim, dict) and "coverage_metrics" in det_sim
+                    else validation.get("coverage", {})
+                )
 
                 db_sim.blindspot_data = validation.get("blindspots", [])
 
-                db_sim.sigma_rules = validation.get("sigma_rules", [])
+                db_sim.sigma_rules = (
+                    det_sim.get("sigma_rules")
+                    if isinstance(det_sim, dict) and "sigma_rules" in det_sim
+                    else validation.get("sigma_rules", [])
+                )
             await session.commit()
 
             return db_sim

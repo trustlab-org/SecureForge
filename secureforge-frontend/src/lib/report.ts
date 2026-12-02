@@ -1,15 +1,23 @@
 export function buildExecutiveReport(
   simulation: any
 ) {
-  const soc =
-    simulation?.metadata
-      ?.detection_validation
-      ?.soc_score;
+  const dv = simulation?.metadata?.detection_validation ?? {};
+  const detSim = dv?.detection_simulation;
+  const attackSurf = dv?.attack_surface;
+  const legacySoc = dv?.soc_score;
 
-  const blindspots =
-    simulation?.metadata
-      ?.detection_validation
-      ?.blindspots;
+  const blindspots = dv?.blindspots;
+
+  const detectionScore =
+    detSim?.detection_score ?? legacySoc?.soc_score ?? "N/A";
+  const exposureScore =
+    attackSurf?.exposure_score ?? "N/A";
+  const nistTier =
+    detSim?.nist_maturity_tier ?? legacySoc?.rating ?? "N/A";
+  const coverageStrength =
+    detSim?.tactics_detected !== undefined
+      ? `${detSim.tactics_detected} tactics`
+      : legacySoc?.coverage_strength ?? "N/A";
 
   const findings =
     simulation?.module_results?.flatMap(
@@ -30,14 +38,17 @@ ${simulation.target}
 Status:
 ${simulation.status}
 
-SOC Score:
-${soc?.soc_score ?? "N/A"}
+Detection Score:
+${detectionScore}
 
-Rating:
-${soc?.rating ?? "N/A"}
+Exposure Score:
+${exposureScore}
+
+NIST Maturity Tier:
+${nistTier}
 
 Coverage Strength:
-${soc?.coverage_strength ?? "N/A"}
+${coverageStrength}
 
 Risk Level:
 ${blindspots?.risk_level ?? "N/A"}
