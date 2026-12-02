@@ -13,7 +13,7 @@
     "dompurify": "^3.4.11",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.378.0",
-    "next": "14.2.35",
+    "next": "16.4.6",
     "next-auth": "^4.24.15",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -33,7 +33,7 @@
     "typescript": "^5.4.5"
   },
   "overrides": {
-    "next": "14.2.35",
+    "next": "16.4.6",
     "dompurify": "^3.4.11",
     "uuid": "^11.1.1",
     "postcss": "^8.5.10"
