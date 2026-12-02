@@ -215,6 +215,8 @@ function EventPayloadRenderer({ event }: { event: EventItem }) {
   );
 }
 
+const EMPTY_RAW_MESSAGES: any[] = [];
+
 export default function RealtimeOperations() {
   const terminalRef = useRef<HTMLDivElement | null>(null);
 
@@ -249,11 +251,16 @@ export default function RealtimeOperations() {
 
   const socketState = useWebSocket(wsUrl) as any;
   const connected = Boolean(socketState?.connected);
-  const liveMessages: EventItem[] = Array.isArray(socketState?.messages)
-    ? socketState.messages.map(normalizeEvent)
+  const rawMessages = Array.isArray(socketState?.messages)
+    ? socketState.messages
     : Array.isArray(socketState)
-      ? socketState.map(normalizeEvent)
-      : [];
+      ? socketState
+      : EMPTY_RAW_MESSAGES;
+
+  const liveMessages = useMemo<EventItem[]>(
+    () => rawMessages.map(normalizeEvent),
+    [rawMessages]
+  );
 
   // Load simulations list for the selector
   const loadSimulationsList = useCallback(async () => {
