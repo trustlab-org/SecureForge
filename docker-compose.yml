@@ -36,7 +36,7 @@ services:
           memory: 1g
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     expose:
       - "6379"
     healthcheck:
