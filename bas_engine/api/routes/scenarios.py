@@ -58,8 +58,13 @@ async def create_scenario(
     db: AsyncSession = Depends(get_db),
 ):
     """Save a new attack scenario graph."""
+    module_ids = [
+        (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
+        for n in payload.graph_data.nodes
+        if n.get("type", "moduleNode") == "moduleNode"
+    ]
     if payload.target:
-        in_scope, reason = ScopingValidator().is_target_in_scope(payload.target)
+        in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, module_ids)
         if not in_scope:
             raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 
@@ -109,7 +114,17 @@ async def update_scenario(
         raise HTTPException(status_code=404, detail="Scenario not found")
 
     if payload.target is not None and payload.target.strip():
-        in_scope, reason = ScopingValidator().is_target_in_scope(payload.target)
+        nodes_to_check = (
+            payload.graph_data.nodes
+            if payload.graph_data is not None
+            else (item.graph_data or {}).get("nodes", [])
+        )
+        module_ids = [
+            (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
+            for n in nodes_to_check
+            if n.get("type", "moduleNode") == "moduleNode"
+        ]
+        in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, module_ids)
         if not in_scope:
             raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 
@@ -161,7 +176,12 @@ async def execute_scenario(
         raise HTTPException(status_code=404, detail="Scenario not found")
 
     target = (payload.target or item.target or "127.0.0.1").strip()
-    in_scope, reason = ScopingValidator().is_target_in_scope(target)
+    module_ids = [
+        (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
+        for n in (item.graph_data or {}).get("nodes", [])
+        if n.get("type", "moduleNode") == "moduleNode"
+    ]
+    in_scope, reason = ScopingValidator().validate_target_for_modules(target, module_ids)
     if not in_scope:
         raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 

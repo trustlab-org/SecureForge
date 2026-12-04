@@ -55,6 +55,7 @@ MITRE_TACTICS = {
 
     "T1027": "Defense Evasion",
     "T1562": "Defense Evasion",
+    "T1562.008": "Defense Evasion",
 
     # ------------------------------------------------
     # CREDENTIAL ACCESS

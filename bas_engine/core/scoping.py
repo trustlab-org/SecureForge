@@ -24,6 +24,18 @@ _DOMAIN_RE = re.compile(
     r"^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$"
 )
 
+_CLOUD_OR_LOGICAL_ID_RE = re.compile(r"^[a-zA-Z0-9._:/@-]{1,256}$")
+
+# Modules that legitimately accept non-network logical identifiers (AWS account names,
+# IAM ARNs, S3 bucket names, or phishing target group names) in addition to domains/IPs.
+LOGICAL_TARGET_MODULES = {
+    "aws_iam_escalation",
+    "aws_s3_audit",
+    "aws_misconfig_audit",
+    "phishing_sim",
+    "phishing_campaign",
+}
+
 
 class ScopingValidator:
     def __init__(
@@ -147,3 +159,41 @@ class ScopingValidator:
         if not parsed.hostname:
             return False, "URL is missing a valid hostname."
         return self.is_target_in_scope(raw)
+
+    def validate_target_for_modules(
+        self,
+        target: str,
+        modules: Optional[List[str]] = None,
+    ) -> Tuple[bool, str]:
+        """
+        Validate a target against scope, permitting logical identifiers (e.g. AWS account
+        aliases, IAM ARNs, S3 bucket names, org groups) only when all selected modules
+        support logical targets and no IP/URL SSRF policy is violated.
+        """
+        raw = (target or "").strip()
+        if not raw:
+            return False, "Target cannot be empty."
+
+        host = self._extract_host(raw)
+        if host in _ALWAYS_BLOCKED_HOSTS:
+            return False, f"Target '{host}' is unconditionally blocked by SSRF policy."
+
+        if "://" in raw:
+            return self.validate_url(raw)
+
+        # Check if raw/host is an IP address — IPs always go through strict CIDR scoping
+        try:
+            ipaddress.ip_address(host)
+            return self.is_target_in_scope(raw)
+        except ValueError:
+            pass
+
+        in_scope, reason = self.is_target_in_scope(raw)
+        if in_scope:
+            return True, reason
+
+        mod_set = {m.strip() for m in (modules or []) if m and m.strip()}
+        if mod_set and mod_set.issubset(LOGICAL_TARGET_MODULES) and _CLOUD_OR_LOGICAL_ID_RE.match(raw):
+            return True, f"Logical cloud/awareness target '{raw}' authorized for {sorted(mod_set)}."
+
+        return False, reason

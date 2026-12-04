@@ -238,6 +238,16 @@ export const api = {
     });
   },
 
+  previewCron(expression: string, count = 3) {
+    return request<any>(
+      `/schedules/cron/preview?expression=${encodeURIComponent(expression)}&count=${count}`
+    );
+  },
+
+  getScheduleRuns(id: string, limit = 20) {
+    return request<any[]>(`/schedules/${id}/runs?limit=${limit}`);
+  },
+
   // ── Attack Scenarios (DAG) ──
   getScenarios() {
     return request<any[]>("/scenarios");
@@ -279,6 +289,10 @@ export const api = {
     return request<any>("/cloud/profiles");
   },
 
+  getCloudHistory(limit = 20) {
+    return request<any>(`/cloud/history?limit=${limit}`);
+  },
+
   runCloudSimulation(data: any) {
     return request<any>("/cloud/simulate", {
       method: "POST",
@@ -291,6 +305,10 @@ export const api = {
     return request<any[]>("/phishing/campaigns");
   },
 
+  getPhishingCampaign(id: string) {
+    return request<any>(`/phishing/campaigns/${id}`);
+  },
+
   createPhishingCampaign(data: any) {
     return request<any>("/phishing/campaigns", {
       method: "POST",
@@ -298,8 +316,28 @@ export const api = {
     });
   },
 
+  updatePhishingCampaignStatus(id: string, status: string) {
+    return request<any>(`/phishing/campaigns/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  deletePhishingCampaign(id: string) {
+    return request<any>(`/phishing/campaigns/${id}`, {
+      method: "DELETE",
+    });
+  },
+
   getPhishingTemplates() {
-    return request<any[]>("/phishing/templates");
+    return request<any>("/phishing/templates");
+  },
+
+  previewPhishingTemplate(data: any) {
+    return request<any>("/phishing/templates/preview", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 
   getPhishingCampaignStats(id: string) {

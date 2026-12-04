@@ -1,6 +1,8 @@
 """
 Schedules API endpoints for Continuous Security Validation (CSV).
+Supports CRUD, cron preview, pause/resume, immediate execution, and per-schedule run history.
 """
+from datetime import datetime, timezone
 import logging
 from typing import List, Optional
 
@@ -8,11 +10,23 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bas_engine.core.scheduler_service import SchedulerService, get_human_cron_description
+from bas_engine.core.scheduler_service import (
+    SchedulerService,
+    compute_next_runs,
+    get_human_cron_description,
+    is_valid_cron,
+)
 from bas_engine.core.scoping import ScopingValidator
 from bas_engine.database.connection import AsyncSessionLocal
 from bas_engine.database.models import AttackScenarioDB, SimulationScheduleDB
-from bas_engine.models.schedule import ScheduleCreate, ScheduleResponse, ScheduleStatus, ScheduleUpdate
+from bas_engine.models.schedule import (
+    CronPreviewResponse,
+    ScheduleCreate,
+    ScheduleResponse,
+    ScheduleRunSummary,
+    ScheduleStatus,
+    ScheduleUpdate,
+)
 
 router = APIRouter()
 logger = logging.getLogger("secureforge.api.schedules")
@@ -21,6 +35,14 @@ logger = logging.getLogger("secureforge.api.schedules")
 async def get_db():
     async with AsyncSessionLocal() as session:
         yield session
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def _to_response(db_item: SimulationScheduleDB) -> ScheduleResponse:
@@ -35,13 +57,52 @@ def _to_response(db_item: SimulationScheduleDB) -> ScheduleResponse:
         options=db_item.options or {},
         scenario_id=db_item.scenario_id,
         status=ScheduleStatus(db_item.status),
-        last_run_at=db_item.last_run_at,
-        next_run_at=db_item.next_run_at,
+        last_run_at=_as_utc(db_item.last_run_at),
+        next_run_at=_as_utc(db_item.next_run_at),
         last_status=db_item.last_status,
         last_simulation_id=db_item.last_simulation_id,
         created_by=db_item.created_by,
-        created_at=db_item.created_at,
-        updated_at=db_item.updated_at,
+        created_at=_as_utc(db_item.created_at),
+        updated_at=_as_utc(db_item.updated_at),
+    )
+
+
+async def _resolve_scenario_modules(db: AsyncSession, scenario_id: Optional[str]) -> Optional[List[str]]:
+    if not scenario_id:
+        return None
+    scen_res = await db.execute(select(AttackScenarioDB).where(AttackScenarioDB.id == scenario_id))
+    scenario = scen_res.scalar_one_or_none()
+    if not scenario:
+        raise HTTPException(status_code=404, detail="Referenced scenario not found")
+    nodes = (scenario.graph_data or {}).get("nodes", [])
+    return [
+        (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id")
+        for n in nodes
+        if n.get("type", "moduleNode") == "moduleNode"
+    ]
+
+
+@router.get("/cron/preview", response_model=CronPreviewResponse)
+async def preview_cron_expression(
+    expression: str = Query(..., description="5-field cron expression or preset"),
+    count: int = Query(5, ge=1, le=10),
+):
+    """Validate a cron expression and preview its upcoming UTC execution timestamps."""
+    clean = (expression or "").strip()
+    if not is_valid_cron(clean):
+        return CronPreviewResponse(
+            valid=False,
+            cron_expression=clean,
+            human_cron="Invalid cron expression",
+            next_runs=[],
+            error="Expected 5 standard cron fields (minute hour day month day-of-week) or preset (@hourly/@daily/@weekly/@monthly).",
+        )
+    runs = [_as_utc(r) for r in compute_next_runs(clean, count=count)]
+    return CronPreviewResponse(
+        valid=True,
+        cron_expression=clean,
+        human_cron=get_human_cron_description(clean),
+        next_runs=[r for r in runs if r is not None],
     )
 
 
@@ -62,16 +123,12 @@ async def create_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new automated simulation schedule."""
-    in_scope, reason = ScopingValidator().is_target_in_scope(payload.target)
+    scenario_modules = await _resolve_scenario_modules(db, payload.scenario_id)
+    effective_modules = payload.modules or scenario_modules or []
+
+    in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, effective_modules)
     if not in_scope:
         raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
-
-    if payload.scenario_id:
-        scen_res = await db.execute(
-            select(AttackScenarioDB).where(AttackScenarioDB.id == payload.scenario_id)
-        )
-        if not scen_res.scalar_one_or_none():
-            raise HTTPException(status_code=404, detail="Referenced scenario not found")
 
     creator = getattr(request.state, "role", "Operator")
     try:
@@ -103,6 +160,32 @@ async def get_schedule(schedule_id: str, db: AsyncSession = Depends(get_db)):
     return _to_response(schedule)
 
 
+@router.get("/{schedule_id}/runs", response_model=List[ScheduleRunSummary])
+async def get_schedule_runs(
+    schedule_id: str,
+    limit: int = Query(20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch execution history of simulations triggered by this schedule."""
+    schedule = await SchedulerService.get_schedule_by_id(db, schedule_id)
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    runs = await SchedulerService.get_schedule_runs(db, schedule_id, limit=limit)
+    return [
+        ScheduleRunSummary(
+            id=r.id,
+            name=r.name or "Scheduled Run",
+            target=r.target or schedule.target,
+            status=r.status or "unknown",
+            modules=r.modules or [],
+            soc_score=r.soc_score,
+            created_at=_as_utc(r.created_at),
+            finished_at=_as_utc(r.finished_at),
+        )
+        for r in runs
+    ]
+
+
 @router.put("/{schedule_id}", response_model=ScheduleResponse)
 async def update_schedule(
     schedule_id: str,
@@ -110,9 +193,22 @@ async def update_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     """Update settings or timing for a schedule."""
+    existing = await SchedulerService.get_schedule_by_id(db, schedule_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+
     updates = payload.model_dump(exclude_unset=True)
-    if updates.get("target"):
-        in_scope, reason = ScopingValidator().is_target_in_scope(updates["target"])
+    next_scenario_id = updates.get("scenario_id", existing.scenario_id)
+    next_modules = updates.get("modules", existing.modules or [])
+    if not next_modules and not next_scenario_id:
+        raise HTTPException(status_code=400, detail="Provide at least one attack module or a scenario_id.")
+
+    scenario_modules = await _resolve_scenario_modules(db, next_scenario_id) if next_scenario_id else None
+    effective_modules = next_modules or scenario_modules or []
+
+    check_target = updates.get("target") or existing.target
+    if updates.get("target") or updates.get("modules") is not None or "scenario_id" in updates:
+        in_scope, reason = ScopingValidator().validate_target_for_modules(check_target, effective_modules)
         if not in_scope:
             raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 
