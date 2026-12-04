@@ -82,6 +82,7 @@ async def preview_template(payload: PhishingPreviewRequest):
             tracking_token="preview_token_1234",
             first_name=payload.first_name,
             department=payload.department,
+            preview=True,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

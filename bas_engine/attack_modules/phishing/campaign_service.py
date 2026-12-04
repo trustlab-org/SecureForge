@@ -74,6 +74,11 @@ LURE_TEMPLATES = [
 _TEMPLATES_BY_ID = {t["id"]: t for t in LURE_TEMPLATES}
 
 
+_PREVIEW_PIXEL_DATA_URI = (
+    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+)
+
+
 class PhishingCampaignService:
 
     @staticmethod
@@ -91,6 +96,7 @@ class PhishingCampaignService:
         tracking_token: str,
         first_name: str = "Employee",
         department: str = "Engineering",
+        preview: bool = False,
     ) -> str:
         tmpl = PhishingCampaignService.get_template(template_id)
         clean_base = (base_url or "http://localhost:8000").rstrip("/")
@@ -98,7 +104,11 @@ class PhishingCampaignService:
         safe_name = html.escape(first_name or "Employee", quote=True)
         safe_dept = html.escape(department or "Engineering", quote=True)
         click_url = f"{clean_base}/api/v1/phishing/track/click/{safe_token}"
-        pixel_url = f"{clean_base}/api/v1/phishing/track/open/{safe_token}"
+        pixel_url = (
+            _PREVIEW_PIXEL_DATA_URI
+            if preview
+            else f"{clean_base}/api/v1/phishing/track/open/{safe_token}"
+        )
         return (
             tmpl["html_body"]
             .replace("{{CLICK_URL}}", click_url)

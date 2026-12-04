@@ -257,3 +257,9 @@ async def test_cron_preview_endpoint():
     assert code_bad == 200
     data_bad = json.loads(body_bad.decode("utf-8"))
     assert data_bad["valid"] is False
+
+
+def test_module_suite_schedule_blocks_loopback_consistently():
+    validator = ScopingValidator(allow_loopback=False)
+    in_scope, _ = validator.validate_target_for_modules("127.0.0.1", ["nmap_scan"])
+    assert in_scope is False

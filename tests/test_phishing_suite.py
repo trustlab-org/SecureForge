@@ -186,7 +186,10 @@ async def test_phishing_tracking_and_management_routes():
         headers=auth_hdrs,
     )
     assert st_prev == 200
-    assert "Sam" in json.loads(body_prev.decode("utf-8"))["html_preview"]
+    preview_html = json.loads(body_prev.decode("utf-8"))["html_preview"]
+    assert "Sam" in preview_html
+    assert "data:image/gif;base64," in preview_html
+    assert "/track/open/" not in preview_html
 
     st_patch, _, _ = await _asgi_request(
         app,

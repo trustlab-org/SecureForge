@@ -1,5 +1,13 @@
 export const API_BASE = "/api/proxy/api/v1";
 
+class NonRetryableApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const delay = (ms: number) => new Promise(res => setTimeout(res, ms));
 
 async function request<T>(
@@ -32,12 +40,22 @@ async function request<T>(
         await delay(backoff);
         return request(endpoint, options, retries - 1);
       }
-      throw new Error(`API Error ${response.status}`);
+      let detail = "";
+      try {
+        const body = await response.json();
+        detail = body?.detail ? `: ${body.detail}` : "";
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new NonRetryableApiError(response.status, `API Error ${response.status}${detail}`);
     }
 
     return response.json();
   } catch (err: any) {
     clearTimeout(timeoutId);
+    if (err instanceof NonRetryableApiError) {
+      throw err;
+    }
     if (err?.name === "AbortError" && retries > 0) {
        const backoff = (4 - retries) * 500;
        await delay(backoff);
