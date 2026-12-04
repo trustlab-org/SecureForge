@@ -188,6 +188,21 @@ def compute_next_run(cron_expr: str, base_time: Optional[datetime] = None) -> da
     return base + timedelta(hours=1)
 
 
+def compute_next_runs(
+    cron_expr: str,
+    count: int = 5,
+    base_time: Optional[datetime] = None,
+) -> List[datetime]:
+    """Calculate the next `count` scheduled UTC run timestamps."""
+    runs: List[datetime] = []
+    cursor = base_time or _utcnow()
+    for _ in range(max(1, min(count, 10))):
+        nxt = compute_next_run(cron_expr, base_time=cursor)
+        runs.append(nxt)
+        cursor = nxt
+    return runs
+
+
 def get_human_cron_description(cron_expr: str) -> str:
     """Generate friendly label for common cron patterns."""
     expr = (cron_expr or "").strip()
@@ -224,10 +239,28 @@ def get_human_cron_description(cron_expr: str) -> str:
 class SchedulerService:
     """Unified service for managing simulation schedules and running the background polling loop."""
 
+    _active_tasks: set[asyncio.Task] = set()
+
     def __init__(self, orchestrator=None, poll_interval_seconds: int = 15):
         self.orchestrator = orchestrator
         self.poll_interval_seconds = poll_interval_seconds
         self._running = False
+
+    @staticmethod
+    async def get_schedule_runs(
+        session: AsyncSession,
+        schedule_id: str,
+        limit: int = 20,
+    ) -> List[SimulationDB]:
+        """Return recent simulations triggered by a specific schedule."""
+        stmt = select(SimulationDB).order_by(SimulationDB.created_at.desc()).limit(200)
+        res = await session.execute(stmt)
+        matched = [
+            s
+            for s in res.scalars().all()
+            if isinstance(s.metadata_json, dict) and s.metadata_json.get("schedule_id") == schedule_id
+        ]
+        return matched[: max(1, min(limit, 50))]
 
     @staticmethod
     async def get_schedules(session: AsyncSession, status: Optional[str] = None) -> List[SimulationScheduleDB]:
@@ -353,6 +386,57 @@ class SchedulerService:
         return schedule
 
     @staticmethod
+    async def _execute_and_finalize_scenario(
+        sim_id: str,
+        schedule_id: str,
+        scenario_id: str,
+        graph_data: Dict[str, Any],
+        target: str,
+        override_params: Dict[str, Any],
+        dag_engine,
+    ) -> None:
+        final_sim_status = SimulationStatus.COMPLETED.value
+        final_sched_status = "COMPLETED"
+        exec_summary: Dict[str, Any] = {}
+        try:
+            exec_summary = await dag_engine.execute_scenario(
+                scenario_id=scenario_id,
+                graph_data=graph_data,
+                target=target,
+                override_params=override_params,
+            )
+            if exec_summary.get("status") == "completed_with_errors":
+                final_sim_status = SimulationStatus.FAILED.value
+                final_sched_status = "FAILED"
+        except Exception as exc:
+            logger.error(f"Scheduled DAG execution failed for schedule {schedule_id}: {exc}")
+            final_sim_status = SimulationStatus.FAILED.value
+            final_sched_status = "FAILED"
+            exec_summary = {"error": str(exc)}
+
+        done_at = _utcnow()
+        async with AsyncSessionLocal() as session:
+            sim_res = await session.execute(select(SimulationDB).where(SimulationDB.id == sim_id))
+            sim_row = sim_res.scalar_one_or_none()
+            if sim_row:
+                sim_row.status = final_sim_status
+                sim_row.finished_at = done_at
+                sim_row.updated_at = done_at
+                meta = dict(sim_row.metadata_json or {})
+                meta["dag_execution"] = exec_summary
+                sim_row.metadata_json = meta
+
+            sched_res = await session.execute(
+                select(SimulationScheduleDB).where(SimulationScheduleDB.id == schedule_id)
+            )
+            sched_row = sched_res.scalar_one_or_none()
+            if sched_row:
+                sched_row.last_status = final_sched_status
+                sched_row.updated_at = done_at
+
+            await session.commit()
+
+    @staticmethod
     async def trigger_schedule_now(
         session: AsyncSession,
         schedule_id: str,
@@ -362,6 +446,8 @@ class SchedulerService:
         schedule = await SchedulerService.get_schedule_by_id(session, schedule_id)
         if not schedule:
             return None
+        if schedule.status == "DISABLED":
+            raise ValueError("Cannot trigger a DISABLED schedule; enable or resume it first.")
 
         now = _utcnow()
         sim_name = f"[Scheduled] {schedule.name} - {now.strftime('%Y-%m-%d %H:%M')}"
@@ -394,6 +480,7 @@ class SchedulerService:
                     },
                     modules=schedule.modules or [],
                     created_at=now,
+                    started_at=now,
                     updated_at=now,
                 )
                 session.add(simulation)
@@ -405,14 +492,19 @@ class SchedulerService:
                 await session.commit()
                 await session.refresh(simulation)
                 await session.refresh(schedule)
-                asyncio.create_task(
-                    dag_engine.execute_scenario(
+                task = asyncio.create_task(
+                    SchedulerService._execute_and_finalize_scenario(
+                        sim_id=sim_id,
+                        schedule_id=schedule.id,
                         scenario_id=scenario.id,
                         graph_data=scenario.graph_data or {},
                         target=schedule.target,
                         override_params=schedule.options or {},
+                        dag_engine=dag_engine,
                     )
                 )
+                SchedulerService._active_tasks.add(task)
+                task.add_done_callback(SchedulerService._active_tasks.discard)
                 return simulation
 
         # 2. If orchestrator is attached, launch through AttackOrchestrator.launch()
@@ -507,6 +599,9 @@ class SchedulerService:
             result = await session.execute(query)
             due_schedules = list(result.scalars().all())
             for schedule in due_schedules:
+                if schedule.last_status == "RUNNING":
+                    logger.info(f"Schedule '{schedule.name}' ({schedule.id}) is still RUNNING; skipping overlap.")
+                    continue
                 logger.info(f"Schedule '{schedule.name}' ({schedule.id}) is due; triggering.")
                 try:
                     await SchedulerService.trigger_schedule_now(

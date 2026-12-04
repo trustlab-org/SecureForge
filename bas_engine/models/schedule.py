@@ -107,3 +107,22 @@ class ScheduleResponse(BaseModel):
     created_by: str
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+
+
+class CronPreviewResponse(BaseModel):
+    valid: bool
+    cron_expression: str
+    human_cron: str
+    next_runs: List[datetime] = []
+    error: Optional[str] = None
+
+
+class ScheduleRunSummary(BaseModel):
+    id: str
+    name: str
+    target: str
+    status: str
+    modules: List[str] = []
+    soc_score: Optional[float] = None
+    created_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None

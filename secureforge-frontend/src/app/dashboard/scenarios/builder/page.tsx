@@ -78,11 +78,19 @@ const PALETTE_ITEMS = [
   },
   {
     type: "moduleNode" as const,
-    title: "Phishing Campaign Lure",
-    subtitle: "Simulated Email Beacon",
+    title: "AWS Misconfig Audit",
+    subtitle: "SGs, CloudTrail, KMS, MFA",
+    color: "from-cyan-500/20 to-blue-500/20 text-cyan-400 border-cyan-500/30",
+    icon: Shield,
+    defaultData: { module_id: "aws_misconfig_audit", target: "aws-production" }
+  },
+  {
+    type: "moduleNode" as const,
+    title: "Phishing Simulation",
+    subtitle: "Email Spoofing & Lure Readiness",
     color: "from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30",
     icon: Activity,
-    defaultData: { module_id: "phishing_campaign", target: "corporate_users" }
+    defaultData: { module_id: "phishing_sim", target: "corporate_users" }
   },
   {
     type: "conditionNode" as const,

@@ -5,16 +5,16 @@ import {
   Mail,
   Send,
   Users,
-  Eye,
   MousePointer,
   AlertOctagon,
   Plus,
   RefreshCw,
-  CheckCircle2,
-  TrendingDown,
-  ShieldAlert,
   X,
-  FileText
+  Eye,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import MetricCard from "@/components/MetricCard";
@@ -46,32 +46,74 @@ interface Template {
   sender: string;
 }
 
+const DEFAULT_RECIPIENTS_CSV = [
+  "alex.chen@company.local,Alex,Finance",
+  "sarah.smith@company.local,Sarah,DevOps",
+  "michael.j@company.local,Michael,Legal",
+  "emily.watson@company.local,Emily,Sales",
+].join("\n");
+
+function parseRecipientsCsv(raw: string): { email: string; first_name: string; department: string }[] {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [email = "", first_name = "Employee", department = "General"] = line
+        .split(",")
+        .map((s) => s.trim());
+      return { email, first_name: first_name || "Employee", department: department || "General" };
+    });
+}
+
 export default function PhishingPage() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [banner, setBanner] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
-  // Form State
+  // Create Form State
   const [name, setName] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("it_password_reset");
+  const [recipientsCsv, setRecipientsCsv] = useState(DEFAULT_RECIPIENTS_CSV);
+  const [sendEmails, setSendEmails] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState<string>("");
+
+  // Campaign Detail Modal
+  const [detailCampaign, setDetailCampaign] = useState<any | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    let cancelled = false;
+    api
+      .previewPhishingTemplate({ template_id: selectedTemplateId, first_name: "Alex", department: "Finance" })
+      .then((res) => {
+        if (!cancelled && res?.html_preview) setPreviewHtml(res.html_preview);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, selectedTemplateId]);
 
   async function loadData() {
     try {
       setIsLoading(true);
       const [campRes, tmplRes] = await Promise.all([
         api.getPhishingCampaigns(),
-        api.getPhishingTemplates()
+        api.getPhishingTemplates(),
       ]);
       setCampaigns(Array.isArray(campRes) ? campRes : []);
       setTemplates(Array.isArray(tmplRes) ? tmplRes : (tmplRes as any)?.templates || []);
-    } catch (err) {
-      console.error("Failed to load phishing data:", err);
+    } catch (err: any) {
+      setBanner({ kind: "error", text: `Failed to load phishing campaigns: ${err.message || err}` });
     } finally {
       setIsLoading(false);
     }
@@ -79,20 +121,67 @@ export default function PhishingPage() {
 
   async function handleLaunchCampaign(e: React.FormEvent) {
     e.preventDefault();
-    if (!name) return;
+    if (!name.trim()) return;
+    const targets = parseRecipientsCsv(recipientsCsv);
+    if (targets.length === 0) {
+      setBanner({ kind: "error", text: "Provide at least one target recipient line (email,first_name,department)." });
+      return;
+    }
+
     try {
       setActionLoading(true);
-      await api.createPhishingCampaign({
-        name,
-        template_id: selectedTemplateId
+      const res = await api.createPhishingCampaign({
+        name: name.trim(),
+        template_id: selectedTemplateId,
+        targets,
+        send_emails: sendEmails,
+        base_url: typeof window !== "undefined" ? `${window.location.origin}/api/proxy` : undefined,
       });
       setIsModalOpen(false);
       setName("");
+      setBanner({
+        kind: "success",
+        text: `${res?.message || "Campaign launched"} (mode: ${res?.delivery?.mode || "simulation"})`,
+      });
       await loadData();
     } catch (err: any) {
-      alert(`Launch failed: ${err.message || err}`);
+      setBanner({ kind: "error", text: `Launch failed: ${err.message || err}` });
     } finally {
       setActionLoading(false);
+    }
+  }
+
+  async function openCampaignDetail(id: string) {
+    try {
+      setLoadingDetail(true);
+      const details = await api.getPhishingCampaign(id);
+      setDetailCampaign(details);
+    } catch (err: any) {
+      setBanner({ kind: "error", text: `Failed to load campaign details: ${err.message || err}` });
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
+
+  async function handleCompleteCampaign(id: string) {
+    try {
+      await api.updatePhishingCampaignStatus(id, "COMPLETED");
+      setBanner({ kind: "success", text: "Campaign marked COMPLETED." });
+      await loadData();
+      if (detailCampaign?.id === id) await openCampaignDetail(id);
+    } catch (err: any) {
+      setBanner({ kind: "error", text: `Update failed: ${err.message || err}` });
+    }
+  }
+
+  async function handleDeleteCampaign(id: string) {
+    try {
+      await api.deletePhishingCampaign(id);
+      if (detailCampaign?.id === id) setDetailCampaign(null);
+      setBanner({ kind: "success", text: "Campaign deleted." });
+      await loadData();
+    } catch (err: any) {
+      setBanner({ kind: "error", text: `Delete failed: ${err.message || err}` });
     }
   }
 
@@ -109,7 +198,7 @@ export default function PhishingPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <PageHeader
           title="Social Engineering & Phishing Suite"
-          description="Simulate real-world adversary spear-phishing campaigns to measure organizational click-through resilience and initial access risks."
+          description="Email-based initial access campaigns (T1566) with custom recipient funnels, SMTP/simulation delivery, and live tracking telemetry."
         />
         <div className="flex items-center gap-3">
           <button
@@ -129,10 +218,32 @@ export default function PhishingPage() {
         </div>
       </div>
 
+      {banner && (
+        <div
+          className={`p-4 rounded-xl border text-sm flex items-center justify-between gap-3 ${
+            banner.kind === "error"
+              ? "bg-red-500/10 border-red-500/20 text-red-400"
+              : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {banner.kind === "error" ? (
+              <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+            )}
+            <span>{banner.text}</span>
+          </div>
+          <button onClick={() => setBanner(null)} className="text-white/50 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
-          title="Active Campaigns"
+          title="Total Campaigns"
           value={campaigns.length}
           subtitle="Awareness exercises run"
           icon={Mail}
@@ -162,7 +273,7 @@ export default function PhishingPage() {
       {/* Campaigns Table */}
       <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden backdrop-blur-xl">
         <div className="px-6 py-4 border-b border-white/[0.06] flex items-center justify-between">
-          <h2 className="font-semibold text-sm text-white/90">Campaign History & Awareness Funnel</h2>
+          <h2 className="font-semibold text-sm text-white/90">Campaign History &amp; Awareness Funnel</h2>
           <span className="text-xs text-white/40">{campaigns.length} total campaigns</span>
         </div>
 
@@ -191,13 +302,13 @@ export default function PhishingPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-white/[0.01] text-white/40 uppercase text-[10px] tracking-wider border-b border-white/[0.04]">
                 <tr>
-                  <th className="px-6 py-3">Campaign Name & Subject</th>
+                  <th className="px-6 py-3">Campaign Name &amp; Subject</th>
                   <th className="px-6 py-3">Target Size</th>
                   <th className="px-6 py-3">Open Rate</th>
                   <th className="px-6 py-3">Click Rate</th>
                   <th className="px-6 py-3">Compromise Rate</th>
                   <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3 text-right">Date</th>
+                  <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -210,7 +321,7 @@ export default function PhishingPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-1.5 text-xs text-white/80 font-mono">
                         <Users className="w-3.5 h-3.5 text-white/40" />
-                        {c.sent_count} employees
+                        {c.sent_count} targets
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -247,13 +358,47 @@ export default function PhishingPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                          c.status === "ACTIVE"
+                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                            : "bg-white/[0.06] text-white/70 border border-white/[0.1]"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            c.status === "ACTIVE" ? "bg-emerald-400" : "bg-white/40"
+                          }`}
+                        />
                         {c.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-right text-xs text-white/40 font-mono">
-                      {new Date(c.created_at).toLocaleDateString()}
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openCampaignDetail(c.id)}
+                          className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.08] text-white/70 hover:text-indigo-400 transition-colors"
+                          title="Inspect Target Funnel"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        {c.status === "ACTIVE" && (
+                          <button
+                            onClick={() => handleCompleteCampaign(c.id)}
+                            className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-white/[0.08] text-white/70 hover:text-emerald-400 transition-colors"
+                            title="Mark Completed"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleDeleteCampaign(c.id)}
+                          className="p-1.5 rounded-lg border border-white/[0.08] hover:bg-red-500/10 text-white/70 hover:text-red-400 transition-colors"
+                          title="Delete Campaign"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -265,8 +410,8 @@ export default function PhishingPage() {
 
       {/* Launch Campaign Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl border border-white/[0.1] bg-[#0c0c0e] p-6 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#0c0c0e] p-6 shadow-2xl space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
               <div className="flex items-center gap-2">
                 <Mail className="w-5 h-5 text-indigo-400" />
@@ -289,7 +434,7 @@ export default function PhishingPage() {
                   placeholder="e.g. Q4 Executive Phishing Resilience Assessment"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.1] bg-white/[0.03] text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-white/[0.1] bg-white/[0.03] text-white text-sm focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -316,12 +461,42 @@ export default function PhishingPage() {
                 </div>
               </div>
 
-              {selectedTemplate && (
-                <div className="p-3 rounded-xl bg-black/40 border border-white/[0.06] text-xs space-y-1">
-                  <div className="text-white/40 font-mono text-[10px]">SENDER PROFILE:</div>
-                  <div className="text-white/80 font-mono text-[11px]">{selectedTemplate.sender}</div>
+              {selectedTemplate && previewHtml && (
+                <div className="rounded-xl bg-black/40 border border-white/[0.06] p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-white/40">
+                    <span>SENDER: {selectedTemplate.sender}</span>
+                    <span>SANDBOXED LURE PREVIEW</span>
+                  </div>
+                  <iframe
+                    title="Phishing Lure Preview"
+                    sandbox=""
+                    srcDoc={`<div style="font-family:sans-serif;color:#e5e7eb;font-size:13px;padding:8px;">${previewHtml}</div>`}
+                    className="w-full h-36 rounded-lg bg-[#141418] border border-white/[0.06]"
+                  />
                 </div>
               )}
+
+              <div>
+                <label className="block text-xs font-semibold text-white/70 mb-1.5">
+                  Target Recipients (CSV: email,first_name,department) *
+                </label>
+                <textarea
+                  rows={4}
+                  value={recipientsCsv}
+                  onChange={(e) => setRecipientsCsv(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-white/[0.1] bg-white/[0.03] text-white text-xs font-mono focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-white/70 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendEmails}
+                  onChange={(e) => setSendEmails(e.target.checked)}
+                  className="rounded border-white/20"
+                />
+                Dispatch live emails via configured SMTP_SERVER (leave unchecked for safe simulation telemetry)
+              </label>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
                 <button
@@ -340,6 +515,90 @@ export default function PhishingPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Campaign Target Funnel Detail Modal */}
+      {(detailCampaign || loadingDetail) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#0c0c0e] p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+              <div>
+                <h3 className="font-bold text-base text-white">
+                  {detailCampaign ? detailCampaign.name : "Loading Campaign..."}
+                </h3>
+                {detailCampaign && (
+                  <p className="text-xs text-white/40 mt-0.5">{detailCampaign.subject}</p>
+                )}
+              </div>
+              <button
+                onClick={() => setDetailCampaign(null)}
+                className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/[0.06]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {loadingDetail ? (
+              <div className="p-10 text-center text-xs text-white/40">Loading recipient funnel...</div>
+            ) : (
+              detailCampaign && (
+                <>
+                  {Array.isArray(detailCampaign.department_breakdown) &&
+                    detailCampaign.department_breakdown.length > 0 && (
+                      <div>
+                        <h4 className="text-xs font-semibold text-white/70 mb-2">Department Breakdown</h4>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {detailCampaign.department_breakdown.map((d: any) => (
+                            <div
+                              key={d.department}
+                              className="p-3 rounded-xl border border-white/[0.06] bg-white/[0.02] text-xs"
+                            >
+                              <div className="font-semibold text-white/90">{d.department}</div>
+                              <div className="text-[11px] text-white/50 mt-1">
+                                Sent: {d.total} &bull; Clicked: {d.clicked} &bull; Sub: {d.submitted}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                  <div>
+                    <h4 className="text-xs font-semibold text-white/70 mb-2">Recipient Funnel</h4>
+                    <div className="space-y-2">
+                      {(detailCampaign.targets || []).map((t: any) => (
+                        <div
+                          key={t.id}
+                          className="p-3 rounded-xl border border-white/[0.06] bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-xs font-medium text-white/90">
+                              {t.first_name} ({t.email})
+                            </div>
+                            <div className="text-[11px] text-white/40">{t.department}</div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/[0.06] text-white/80">
+                              {t.status}
+                            </span>
+                            <a
+                              href={`/api/proxy/api/v1/phishing/track/click/${t.tracking_token}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:underline"
+                            >
+                              Test Click <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )
+            )}
           </div>
         </div>
       )}

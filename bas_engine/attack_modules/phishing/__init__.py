@@ -1,6 +1,8 @@
 from .campaign_service import PhishingCampaignService, LURE_TEMPLATES
+from .phishing_module import PhishingSimModule
 
 __all__ = [
     "PhishingCampaignService",
-    "LURE_TEMPLATES"
+    "PhishingSimModule",
+    "LURE_TEMPLATES",
 ]

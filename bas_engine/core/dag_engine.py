@@ -16,6 +16,7 @@ logger = logging.getLogger("secureforge.dag_engine")
 
 _MODULE_ALIASES = {
     "cloud_iam_esc": "aws_iam_escalation",
+    "phishing_campaign": "phishing_sim",
 }
 
 
@@ -80,12 +81,20 @@ class ScenarioDAGEngine:
         """
         Execute an attack scenario DAG step-by-step with conditional branching and telemetry.
         """
-        in_scope, reason = ScopingValidator().is_target_in_scope(target)
+        nodes = graph_data.get("nodes", [])
+        edges = graph_data.get("edges", [])
+        module_ids = [
+            _MODULE_ALIASES.get(
+                (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or "",
+                (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or "",
+            )
+            for n in nodes
+            if n.get("type", "moduleNode") == "moduleNode"
+        ]
+        in_scope, reason = ScopingValidator().validate_target_for_modules(target, module_ids)
         if not in_scope:
             raise ValueError(f"Scenario target '{target}' is out of authorized scope: {reason}")
 
-        nodes = graph_data.get("nodes", [])
-        edges = graph_data.get("edges", [])
         if not nodes:
             return {
                 "status": "completed",
@@ -268,7 +277,7 @@ class ScenarioDAGEngine:
 
         if mod_cls:
             run_target = (data.get("target") or "").strip() or target
-            in_scope, reason = ScopingValidator().is_target_in_scope(run_target)
+            in_scope, reason = ScopingValidator().validate_target_for_modules(run_target, [module_id])
             if not in_scope:
                 return {"module": module_id, "status": "failed", "error": f"Out of scope: {reason}"}
 
