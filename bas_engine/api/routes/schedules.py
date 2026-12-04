@@ -126,7 +126,9 @@ async def create_schedule(
     scenario_modules = await _resolve_scenario_modules(db, payload.scenario_id)
     effective_modules = payload.modules or scenario_modules or []
 
-    in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, effective_modules)
+    in_scope, reason = ScopingValidator(allow_loopback=bool(payload.scenario_id)).validate_target_for_modules(
+        payload.target, effective_modules
+    )
     if not in_scope:
         raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 
@@ -208,7 +210,9 @@ async def update_schedule(
 
     check_target = updates.get("target") or existing.target
     if updates.get("target") or updates.get("modules") is not None or "scenario_id" in updates:
-        in_scope, reason = ScopingValidator().validate_target_for_modules(check_target, effective_modules)
+        in_scope, reason = ScopingValidator(allow_loopback=bool(next_scenario_id)).validate_target_for_modules(
+            check_target, effective_modules
+        )
         if not in_scope:
             raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
 
