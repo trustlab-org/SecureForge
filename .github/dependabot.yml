@@ -10,6 +10,25 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      - dependency-name: "fastapi"
+        versions: [">= 0.162.6"]
+      - dependency-name: "uvicorn"
+        versions: [">= 0.55.0"]
+      - dependency-name: "python-multipart"
+        versions: [">= 0.0.33"]
+      - dependency-name: "sqlalchemy"
+        versions: [">= 2.1.0"]
+      - dependency-name: "kombu"
+        versions: [">= 5.5.0"]
+      - dependency-name: "celery"
+        versions: [">= 5.4.0"]
+      - dependency-name: "redis"
+        versions: [">= 6.0.0"]
+      - dependency-name: "kubernetes"
+        versions: [">= 29.0.0"]
+      - dependency-name: "websockets"
+        versions: [">= 14.0.0"]
     groups:
       python-minor-patch:
         update-types: ["minor", "patch"]
@@ -23,6 +42,29 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      - dependency-name: "next"
+        versions: [">= 15.0.0"]
+      - dependency-name: "react"
+        versions: [">= 19.0.0"]
+      - dependency-name: "react-dom"
+        versions: [">= 19.0.0"]
+      - dependency-name: "@types/react"
+        versions: [">= 19.0.0"]
+      - dependency-name: "@types/react-dom"
+        versions: [">= 19.0.0"]
+      - dependency-name: "eslint"
+        versions: [">= 9.0.0"]
+      - dependency-name: "eslint-config-next"
+        versions: [">= 15.0.0"]
+      - dependency-name: "tailwindcss"
+        versions: [">= 4.0.0"]
+      - dependency-name: "tailwind-merge"
+        versions: [">= 3.0.0"]
+      - dependency-name: "typescript"
+        versions: [">= 6.0.0"]
+      - dependency-name: "@types/node"
+        versions: [">= 25.0.0"]
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
@@ -36,6 +78,11 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker-compose"
     directory: "/"
@@ -44,6 +91,13 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "docker.elastic.co/elasticsearch/elasticsearch"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
