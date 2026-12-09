@@ -21,6 +21,7 @@ import {
 import PageHeader from "@/components/ui/PageHeader";
 import MetricCard from "@/components/MetricCard";
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 interface Scenario {
   id: string;
@@ -86,9 +87,9 @@ export default function ScenariosPage() {
     try {
       setRunningId(id);
       const res = await api.executeScenario(id);
-      alert(`Scenario "${name}" executed successfully! View details in Live Operations.`);
+      toast.success(`Scenario "${name}" executed successfully! View details in Live Operations.`);
     } catch (err: any) {
-      alert(`Scenario execution failed: ${err.message || err}`);
+      toast.error(`Scenario execution failed: ${err.message || err}`);
     } finally {
       setRunningId(null);
     }
@@ -100,7 +101,7 @@ export default function ScenariosPage() {
       await api.deleteScenario(id);
       await loadScenarios();
     } catch (err: any) {
-      alert(`Delete failed: ${err.message || err}`);
+      toast.error(`Delete failed: ${err.message || err}`);
     }
   }
 

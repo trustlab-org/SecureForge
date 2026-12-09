@@ -1,6 +1,7 @@
 // src/app/layout.tsx
 import type { Metadata } from "next";
 import { AuthProvider } from "@/components/AuthProvider";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 
@@ -16,6 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthProvider>
           {children}
         </AuthProvider>
+        <Toaster theme="dark" richColors position="top-right" />
       </body>
     </html>
   );

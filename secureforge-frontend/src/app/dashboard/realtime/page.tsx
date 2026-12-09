@@ -33,6 +33,7 @@ type EventItem = {
 };
 
 import { api, API_BASE } from "@/lib/api";
+import { toast } from "sonner";
 
 function normalizeEvent(event: any): EventItem {
   if (!event) return {};
@@ -353,7 +354,7 @@ export default function RealtimeOperations() {
       setSelectedSimId("live");
       await loadRecentEvents();
     } catch (err: any) {
-      alert(`Simulation replay failed: ${err.message || err}`);
+      toast.error(`Simulation replay failed: ${err.message || err}`);
     } finally {
       setIsReplaying(false);
     }

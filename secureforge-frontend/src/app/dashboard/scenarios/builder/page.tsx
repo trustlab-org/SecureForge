@@ -24,6 +24,7 @@ import {
   X
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 interface CanvasNode {
   id: string;
@@ -298,10 +299,10 @@ function ScenarioBuilderContent() {
           graph_data: graphData
         });
       }
-      alert("Attack scenario saved successfully!");
+      toast.success("Attack scenario saved successfully!");
       router.push("/dashboard/scenarios");
     } catch (err: any) {
-      alert(`Save failed: ${err.message || err}`);
+      toast.error(`Save failed: ${err.message || err}`);
     } finally {
       setIsSaving(false);
     }
@@ -340,7 +341,7 @@ function ScenarioBuilderContent() {
           status: nodeStates[n.id] || "COMPLETED",
         }))
       );
-      alert(
+      toast.success(
         `DAG Scenario "${name}" executed (${res?.execution?.status || "completed"}).`
       );
       if (!existingId && scenarioId) {
@@ -348,7 +349,7 @@ function ScenarioBuilderContent() {
       }
     } catch (err: any) {
       setNodes(prev => prev.map(n => ({ ...n, status: "FAILED" })));
-      alert(`Run failed: ${err.message || err}`);
+      toast.error(`Run failed: ${err.message || err}`);
     } finally {
       setIsRunning(false);
     }
