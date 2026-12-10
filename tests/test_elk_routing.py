@@ -98,3 +98,9 @@ async def test_event_bus_assigns_unique_event_ids():
     assert len(history) == 2
     assert history[0]["event_id"] != history[1]["event_id"]
     assert history[0]["timestamp"]
+
+    # Aware ISO strings must normalize to naive UTC datetime for asyncpg TIMESTAMP WITHOUT TIME ZONE
+    await bus.repo.save_event("test.aware", {"ok": True}, "2026-12-10T14:45:07.467586+00:00")
+    await bus.repo.save_event("test.zulu", {"ok": True}, "2026-12-10T14:45:08Z")
+    stored = await bus.repo.list_events(limit=10)
+    assert all(ev.timestamp.tzinfo is None for ev in stored if ev.timestamp is not None)

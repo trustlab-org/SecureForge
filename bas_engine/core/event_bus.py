@@ -43,7 +43,7 @@ class EventBus:
             "event_id":  str(uuid.uuid4()),
             "type":      event_type,
             "payload":   payload or {},
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
         await self.repo.save_event(
             event_type,
