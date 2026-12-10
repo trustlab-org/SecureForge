@@ -9,7 +9,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bas_engine.core.dag_engine import DAGCycleError, ScenarioDAGEngine
-from bas_engine.core.scoping import ScopingValidator
 from bas_engine.database.connection import AsyncSessionLocal
 from bas_engine.database.models import AttackScenarioDB
 from bas_engine.models.scenario import (
@@ -58,15 +57,10 @@ async def create_scenario(
     db: AsyncSession = Depends(get_db),
 ):
     """Save a new attack scenario graph."""
-    module_ids = [
-        (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
-        for n in payload.graph_data.nodes
-        if n.get("type", "moduleNode") == "moduleNode"
-    ]
-    if payload.target:
-        in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, module_ids)
-        if not in_scope:
-            raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
+    try:
+        ScenarioDAGEngine.validate_scenario_targets(payload.graph_data.nodes, payload.target)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     creator = getattr(request.state, "role", "Operator")
     dag_engine = ScenarioDAGEngine()
@@ -113,20 +107,18 @@ async def update_scenario(
     if not item:
         raise HTTPException(status_code=404, detail="Scenario not found")
 
-    if payload.target is not None and payload.target.strip():
+    if payload.target is not None or payload.graph_data is not None:
         nodes_to_check = (
             payload.graph_data.nodes
             if payload.graph_data is not None
             else (item.graph_data or {}).get("nodes", [])
         )
-        module_ids = [
-            (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
-            for n in nodes_to_check
-            if n.get("type", "moduleNode") == "moduleNode"
-        ]
-        in_scope, reason = ScopingValidator().validate_target_for_modules(payload.target, module_ids)
-        if not in_scope:
-            raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
+        check_target = payload.target if payload.target is not None else item.target
+        if check_target or any(n.get("type", "moduleNode") == "moduleNode" for n in nodes_to_check):
+            try:
+                ScenarioDAGEngine.validate_scenario_targets(nodes_to_check, check_target)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
 
     if payload.graph_data is not None:
         dag_engine = ScenarioDAGEngine()
@@ -176,14 +168,11 @@ async def execute_scenario(
         raise HTTPException(status_code=404, detail="Scenario not found")
 
     target = (payload.target or item.target or "127.0.0.1").strip()
-    module_ids = [
-        (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or ""
-        for n in (item.graph_data or {}).get("nodes", [])
-        if n.get("type", "moduleNode") == "moduleNode"
-    ]
-    in_scope, reason = ScopingValidator().validate_target_for_modules(target, module_ids)
-    if not in_scope:
-        raise HTTPException(status_code=400, detail=f"Target is out of authorized scope: {reason}")
+    nodes = (item.graph_data or {}).get("nodes", [])
+    try:
+        ScenarioDAGEngine.validate_scenario_targets(nodes, target)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     event_bus = getattr(request.app.state, "event_bus", None)
     orchestrator = getattr(request.app.state, "orchestrator", None)
@@ -196,6 +185,9 @@ async def execute_scenario(
             target=target,
             override_params=payload.override_params,
         )
+        if item.status == "DRAFT":
+            item.status = "PUBLISHED"
+            await db.commit()
         return {
             "status": "success",
             "message": f"Scenario '{item.name}' executed",

@@ -180,8 +180,21 @@ async def startup():
     asyncio.create_task(redis_listener())
     
     # --- THE MISSING WIRE ---
-    # Listen to all internal events and forward them to Logstash
+    # Listen to all internal events and forward them once to Logstash/Elasticsearch, alerts & WS
+    from collections import deque
+    _seen_event_order = deque(maxlen=1024)
+    _seen_event_ids = set()
+
     async def forward_to_elk(event):
+        event_id = event.get("event_id") if isinstance(event, dict) else None
+        if event_id:
+            if event_id in _seen_event_ids:
+                return
+            if len(_seen_event_order) == _seen_event_order.maxlen:
+                evicted = _seen_event_order.popleft()
+                _seen_event_ids.discard(evicted)
+            _seen_event_order.append(event_id)
+            _seen_event_ids.add(event_id)
 
         try:
             # -------------------------------------------

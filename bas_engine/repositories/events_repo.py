@@ -8,7 +8,7 @@ from bas_engine.database.models import (
     EventDB
 )
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class EventsRepository:
@@ -55,15 +55,20 @@ class EventsRepository:
 
             safe_payload = sanitize(payload)
 
+            raw_ts = (timestamp or "").strip()
+            if raw_ts.endswith("Z"):
+                raw_ts = raw_ts[:-1] + "+00:00"
+            parsed_ts = datetime.fromisoformat(raw_ts) if raw_ts else datetime.now(timezone.utc)
+            if parsed_ts.tzinfo is not None:
+                parsed_ts = parsed_ts.astimezone(timezone.utc).replace(tzinfo=None)
+
             db_event = EventDB(
 
                 event_type=event_type,
 
                 payload=safe_payload,
 
-                timestamp=datetime.fromisoformat(
-                    timestamp
-                )
+                timestamp=parsed_ts
             )
 
             session.add(db_event)

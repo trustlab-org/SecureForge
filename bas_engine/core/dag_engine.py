@@ -71,6 +71,34 @@ class ScenarioDAGEngine:
 
         return order
 
+    @staticmethod
+    def validate_scenario_targets(nodes: List[Dict[str, Any]], fallback_target: Optional[str]) -> None:
+        """Validate effective target scope per module node (respecting explicit per-node overrides)."""
+        validator = ScopingValidator()
+        fallback = (fallback_target or "").strip()
+        module_nodes = [n for n in nodes if n.get("type", "moduleNode") == "moduleNode"]
+
+        if not module_nodes:
+            if fallback:
+                in_scope, reason = validator.validate_target_for_modules(fallback, [])
+                if not in_scope:
+                    raise ValueError(f"Scenario target '{fallback}' is out of authorized scope: {reason}")
+            return
+
+        for node in module_nodes:
+            data = node.get("data") or {}
+            raw_mod = data.get("module_id") or data.get("id") or ""
+            module_id = _MODULE_ALIASES.get(raw_mod, raw_mod)
+            node_target = str(data.get("target") or "").strip()
+            effective_target = node_target or fallback
+            mods = [module_id] if module_id else []
+            in_scope, reason = validator.validate_target_for_modules(effective_target, mods)
+            if not in_scope:
+                label = module_id or node.get("id") or "moduleNode"
+                raise ValueError(
+                    f"Scenario target '{effective_target}' for node '{label}' is out of authorized scope: {reason}"
+                )
+
     async def execute_scenario(
         self,
         scenario_id: str,
@@ -83,17 +111,7 @@ class ScenarioDAGEngine:
         """
         nodes = graph_data.get("nodes", [])
         edges = graph_data.get("edges", [])
-        module_ids = [
-            _MODULE_ALIASES.get(
-                (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or "",
-                (n.get("data") or {}).get("module_id") or (n.get("data") or {}).get("id") or "",
-            )
-            for n in nodes
-            if n.get("type", "moduleNode") == "moduleNode"
-        ]
-        in_scope, reason = ScopingValidator().validate_target_for_modules(target, module_ids)
-        if not in_scope:
-            raise ValueError(f"Scenario target '{target}' is out of authorized scope: {reason}")
+        self.validate_scenario_targets(nodes, target)
 
         if not nodes:
             return {

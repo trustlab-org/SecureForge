@@ -66,6 +66,7 @@ export default function ScenariosPage() {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [runningId, setRunningId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     loadScenarios();
@@ -86,8 +87,9 @@ export default function ScenariosPage() {
   async function handleRun(id: string, name: string) {
     try {
       setRunningId(id);
-      const res = await api.executeScenario(id);
+      await api.executeScenario(id);
       toast.success(`Scenario "${name}" executed successfully! View details in Live Operations.`);
+      await loadScenarios();
     } catch (err: any) {
       toast.error(`Scenario execution failed: ${err.message || err}`);
     } finally {
@@ -96,9 +98,10 @@ export default function ScenariosPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to delete this scenario?")) return;
     try {
       await api.deleteScenario(id);
+      setConfirmDeleteId(null);
+      toast.success("Scenario deleted.");
       await loadScenarios();
     } catch (err: any) {
       toast.error(`Delete failed: ${err.message || err}`);
@@ -269,13 +272,30 @@ export default function ScenariosPage() {
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </Link>
-                    <button
-                      onClick={() => handleDelete(sc.id)}
-                      className="p-2 rounded-xl border border-white/[0.08] hover:bg-red-500/10 text-white/70 hover:text-red-400 transition-colors"
-                      title="Delete Scenario"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteId === sc.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleDelete(sc.id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs font-semibold transition-colors"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-1.5 rounded-xl border border-white/[0.1] hover:bg-white/[0.06] text-white/60 text-xs transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmDeleteId(sc.id)}
+                        className="p-2 rounded-xl border border-white/[0.08] hover:bg-red-500/10 text-white/70 hover:text-red-400 transition-colors"
+                        title="Delete Scenario"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

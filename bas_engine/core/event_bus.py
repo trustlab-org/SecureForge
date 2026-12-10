@@ -7,12 +7,13 @@ import asyncio
 import logging
 import json
 import os
+import uuid
 try:
     import redis.asyncio as redis
 except ImportError:
     redis = None
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Callable, Dict, List
 from bas_engine.repositories.events_repo import (
     EventsRepository
@@ -39,9 +40,10 @@ class EventBus:
 
     async def publish(self, event_type: str, payload: dict = None):
         event = {
+            "event_id":  str(uuid.uuid4()),
             "type":      event_type,
             "payload":   payload or {},
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
         }
         await self.repo.save_event(
             event_type,
