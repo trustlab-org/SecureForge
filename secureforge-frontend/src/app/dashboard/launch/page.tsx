@@ -15,6 +15,7 @@ import MetricCard from "@/components/MetricCard";
 import PageHeader from "@/components/ui/PageHeader";
 import { api } from "@/lib/api";
 import { useEvents } from "@/hooks/useEvents";
+import { toast } from "sonner";
 import type { AttackModule, Simulation, SimulationRequest } from "@/types/index";
 
 // ── Default templates for the 8 vuln_scanner tabs ──────────────
@@ -160,7 +161,7 @@ export default function LaunchPage() {
       setMessage(`Simulation "${res.name || 'Replay'}" launched successfully! Check Live Operations.`);
       loadSimulations();
     } catch (err: any) {
-      alert(`Simulation replay failed: ${err.message || err}`);
+      toast.error(`Simulation replay failed: ${err.message || err}`);
     } finally {
       setReplayingId(null);
     }
@@ -269,7 +270,7 @@ export default function LaunchPage() {
         try {
           if (vulnHeaders) parsedHeaders = JSON.parse(vulnHeaders);
         } catch (e) {
-          alert("Invalid JSON format in Vulnerability Scanner headers.");
+          toast.error("Invalid JSON format in Vulnerability Scanner headers.");
           return;
         }
 
@@ -821,12 +822,12 @@ export default function LaunchPage() {
                               }
                               
                               if (parsed.length > 100) {
-                                alert("Maximum 100 credentials allowed. The list will be truncated.");
+                                toast.warning("Maximum 100 credentials allowed. The list will be truncated.");
                                 parsed = parsed.slice(0, 100);
                               }
                               setVulnCredentialsList(parsed);
                             } catch (err) {
-                              alert("Failed to parse file. Ensure it's valid JSON or CSV.");
+                              toast.error("Failed to parse file. Ensure it's valid JSON or CSV.");
                               setVulnCredentialsList([]);
                             }
                           };

@@ -19,6 +19,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import MetricCard from "@/components/MetricCard";
 import SeverityBadge from "@/components/ui/SeverityBadge";
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 interface ScanSummary {
   id: string;
@@ -72,7 +73,7 @@ export default function ApiAuditPage() {
       setLatestScanResult(res);
       await loadScans();
     } catch (err: any) {
-      alert(`Scan failed: ${err.message || err}`);
+      toast.error(`Scan failed: ${err.message || err}`);
     } finally {
       setIsRunning(false);
     }
@@ -83,7 +84,7 @@ export default function ApiAuditPage() {
       const details = await api.getApiAuditDetails(id);
       setLatestScanResult(details);
     } catch (err: any) {
-      alert(`Failed to load scan details: ${err.message || err}`);
+      toast.error(`Failed to load scan details: ${err.message || err}`);
     }
   }
 
