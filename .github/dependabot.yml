@@ -65,6 +65,8 @@ updates:
         versions: [">= 6.0.0"]
       - dependency-name: "@types/node"
         versions: [">= 25.0.0"]
+      - dependency-name: "recharts"
+        versions: [">= 3.0.0"]
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
@@ -95,6 +97,8 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
       - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "elasticsearch/elasticsearch"
         update-types: ["version-update:semver-major"]
       - dependency-name: "docker.elastic.co/elasticsearch/elasticsearch"
         update-types: ["version-update:semver-major"]

@@ -137,7 +137,7 @@ function ScenarioBuilderContent() {
       subtitle: "Target Discovery",
       x: 360,
       y: 180,
-      data: { module_id: "recon_exposure", target: "192.168.56.102" },
+      data: { module_id: "recon_exposure", target: "" },
       status: "PENDING"
     },
     {
@@ -157,7 +157,7 @@ function ScenarioBuilderContent() {
       subtitle: "Deep Web Exploitation",
       x: 960,
       y: 100,
-      data: { module_id: "owasp_web", target: "192.168.56.102" },
+      data: { module_id: "owasp_web", target: "" },
       status: "PENDING"
     },
     {
@@ -257,17 +257,49 @@ function ScenarioBuilderContent() {
     setDraggedNode(null);
   }
 
+  function handleScenarioTargetChange(nextTarget: string) {
+    const prevTarget = target;
+    setTarget(nextTarget);
+    setNodes(prev =>
+      prev.map(n => {
+        const nodeTarget = (n.data?.target || "").trim();
+        if (nodeTarget && nodeTarget === prevTarget.trim()) {
+          return { ...n, data: { ...n.data, target: nextTarget } };
+        }
+        return n;
+      })
+    );
+    if (selectedNode && (selectedNode.data?.target || "").trim() === prevTarget.trim()) {
+      setSelectedNode(prev =>
+        prev ? { ...prev, data: { ...prev.data, target: nextTarget } } : null
+      );
+    }
+  }
+
+  function handleApplyTargetToAllNodes() {
+    setNodes(prev => prev.map(n => ({ ...n, data: { ...n.data, target: "" } })));
+    if (selectedNode) {
+      setSelectedNode(prev => (prev ? { ...prev, data: { ...prev.data, target: "" } } : null));
+    }
+    toast.info(`All nodes now inherit scenario target (${target})`);
+  }
+
   function handleConnectClick(nodeId: string) {
     if (!connectingSource) {
       setConnectingSource(nodeId);
     } else if (connectingSource !== nodeId) {
-      // Connect source to target
-      const newEdge: CanvasEdge = {
-        id: `e-${connectingSource}-${nodeId}`,
-        source: connectingSource,
-        target: nodeId
-      };
-      setEdges([...edges, newEdge]);
+      // Connect source to target (avoid duplicates)
+      const exists = edges.some(
+        e => e.source === connectingSource && e.target === nodeId
+      );
+      if (!exists) {
+        const newEdge: CanvasEdge = {
+          id: `e-${connectingSource}-${nodeId}`,
+          source: connectingSource,
+          target: nodeId
+        };
+        setEdges([...edges, newEdge]);
+      }
       setConnectingSource(null);
     } else {
       setConnectingSource(null);
@@ -289,14 +321,16 @@ function ScenarioBuilderContent() {
           name,
           description,
           target,
-          graph_data: graphData
+          graph_data: graphData,
+          status: "PUBLISHED"
         });
       } else {
         await api.createScenario({
           name,
           description,
           target,
-          graph_data: graphData
+          graph_data: graphData,
+          status: "PUBLISHED"
         });
       }
       toast.success("Attack scenario saved successfully!");
@@ -321,6 +355,7 @@ function ScenarioBuilderContent() {
           description,
           target,
           graph_data: graphData,
+          status: "PUBLISHED",
         });
       } else {
         const created = await api.createScenario({
@@ -328,6 +363,7 @@ function ScenarioBuilderContent() {
           description,
           target,
           graph_data: graphData,
+          status: "PUBLISHED",
         });
         scenarioId = created.id;
       }
@@ -362,30 +398,45 @@ function ScenarioBuilderContent() {
       onMouseUp={handleMouseUp}
     >
       {/* Top Action Bar */}
-      <div className="h-14 px-6 border-b border-white/[0.08] bg-black/80 backdrop-blur-xl flex items-center justify-between z-20">
-        <div className="flex items-center gap-4">
+      <div className="min-h-14 py-2 px-4 sm:px-6 border-b border-white/[0.08] bg-black/80 backdrop-blur-xl flex flex-wrap items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <Link
             href="/dashboard/scenarios"
-            className="p-2 rounded-xl border border-white/[0.08] hover:bg-white/[0.06] text-white/70 hover:text-white transition-colors"
+            className="p-2 rounded-xl border border-white/[0.08] hover:bg-white/[0.06] text-white/70 hover:text-white transition-colors flex-shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
+          <div className="min-w-0 flex-1">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="bg-transparent font-bold text-sm text-white focus:outline-none focus:border-b border-indigo-500 pb-0.5"
+              aria-label="Scenario Name"
+              className="w-56 sm:w-72 max-w-full bg-transparent font-bold text-sm text-white focus:outline-none focus:border-b border-indigo-500 pb-0.5"
             />
-            <div className="text-[10px] text-white/40 flex items-center gap-2">
-              <span>DAG Visual Orchestration</span>
-              <span>•</span>
-              <span className="font-mono text-indigo-400">Target: {target}</span>
+            <div className="text-[11px] text-white/50 flex flex-wrap items-center gap-2 mt-0.5">
+              <span>DAG Target:</span>
+              <input
+                type="text"
+                value={target}
+                onChange={(e) => handleScenarioTargetChange(e.target.value)}
+                aria-label="Scenario Target Host or IP"
+                placeholder="e.g. 192.168.10.57"
+                className="w-44 px-2 py-0.5 rounded-md border border-indigo-500/30 bg-indigo-500/10 font-mono text-[11px] text-indigo-300 focus:outline-none focus:border-indigo-400"
+              />
+              <button
+                type="button"
+                onClick={handleApplyTargetToAllNodes}
+                title="Clear node-level overrides so all nodes inherit this target"
+                className="px-2 py-0.5 rounded-md border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.08] text-[10px] text-white/70 hover:text-white transition-colors"
+              >
+                Sync Nodes
+              </button>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
           {connectingSource && (
             <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
               <span className="animate-pulse">Click target node to connect</span>
@@ -398,7 +449,7 @@ function ScenarioBuilderContent() {
           <button
             onClick={handleExecute}
             disabled={isRunning}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-colors"
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition-colors whitespace-nowrap"
           >
             <Play className={`w-3.5 h-3.5 ${isRunning ? "animate-spin" : ""}`} />
             {isRunning ? "Running Chain..." : "Simulate Run"}
@@ -407,7 +458,7 @@ function ScenarioBuilderContent() {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 transition-all"
+            className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 transition-all whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" />
             {isSaving ? "Saving..." : "Save Scenario"}
@@ -496,7 +547,13 @@ function ScenarioBuilderContent() {
                 key={node.id}
                 style={{ transform: `translate(${node.x}px, ${node.y}px)` }}
                 onMouseDown={(e) => handleMouseDown(e, node.id)}
-                onClick={() => setSelectedNode(node)}
+                onClick={() => {
+                  if (connectingSource && connectingSource !== node.id) {
+                    handleConnectClick(node.id);
+                  } else {
+                    setSelectedNode(node);
+                  }
+                }}
                 className={`absolute w-56 rounded-2xl border p-3.5 backdrop-blur-xl transition-shadow cursor-move z-10 ${
                   isSelected
                     ? "border-indigo-500 bg-[#121218] shadow-xl shadow-indigo-500/20"
@@ -589,12 +646,31 @@ function ScenarioBuilderContent() {
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase font-bold text-white/40 mb-1">
-                  Target Host / Resource
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[10px] uppercase font-bold text-white/40">
+                    Target Host / Resource Override
+                  </label>
+                  {selectedNode.data.target && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = {
+                          ...selectedNode,
+                          data: { ...selectedNode.data, target: "" }
+                        };
+                        setSelectedNode(updated);
+                        setNodes(nodes.map(n => n.id === updated.id ? updated : n));
+                      }}
+                      className="text-[10px] text-indigo-400 hover:text-indigo-300"
+                    >
+                      Use Scenario Target
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
-                  value={selectedNode.data.target || target}
+                  value={selectedNode.data.target ?? ""}
+                  placeholder={`Inherits ${target || "scenario target"}`}
                   onChange={(e) => {
                     const updated = {
                       ...selectedNode,
@@ -603,7 +679,7 @@ function ScenarioBuilderContent() {
                     setSelectedNode(updated);
                     setNodes(nodes.map(n => n.id === updated.id ? updated : n));
                   }}
-                  className="w-full px-3 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] text-xs font-mono text-white placeholder:text-white/30 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
