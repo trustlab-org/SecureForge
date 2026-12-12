@@ -75,10 +75,12 @@ async def _check_elasticsearch() -> dict:
     """Verify Elasticsearch is reachable via its cluster health API."""
     try:
         import aiohttp
+        from bas_engine.utils.elk_client import elasticsearch_auth_headers
         es_url = os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200")
         async with aiohttp.ClientSession() as session:
             async with session.get(
                 f"{es_url}/_cluster/health",
+                headers=elasticsearch_auth_headers(),
                 timeout=aiohttp.ClientTimeout(total=3),
             ) as resp:
                 data = await resp.json()

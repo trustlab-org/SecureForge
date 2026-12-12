@@ -95,6 +95,7 @@ Copy each output value into the corresponding variable in your `.env` file.
 | Variable | Required | Description | How to generate |
 | :--- | :---: | :--- | :--- |
 | `ELASTIC_PASSWORD` | ✅ Yes (production) | Password for the Elasticsearch `elastic` superuser. ⚠️ Not enforced unless `xpack.security.enabled=true` in `docker-compose.yml`. | `openssl rand -base64 32` |
+| `ELASTICSEARCH_API_KEY` | ⚙️ Optional | API key the BAS Engine sends as `Authorization: ApiKey <key>` on direct Elasticsearch requests (event indexing and the `/health` probe). Required when `ELASTICSEARCH_URL` points at a cluster with security enabled. Leave blank for the bundled Elasticsearch. | The `encoded` value returned by Elasticsearch's create API key API |
 
 #### Deployment URLs (Optional)
 
@@ -488,7 +489,7 @@ For large environments, the PostgreSQL database must be tuned to handle high-fre
 
 ### 8.3 ELK Stack Forwarding
 To integrate with your existing SIEM:
-1. Ensure the `ELASTICSEARCH_URL` is set in the `.env` file.
+1. Ensure the `ELASTICSEARCH_URL` is set in the `.env` file. If the cluster has security enabled, also set `ELASTICSEARCH_API_KEY`.
 2. The `bas_engine` will automatically instantiate an asynchronous forwarder that pushes all attack telemetry (every HTTP request made, every payload fired) to an index named `secureforge-telemetry-*`.
 3. Use the provided Kibana dashboard templates (found in `/dashboards`) to visualize the attack traffic alongside your defensive logs.
 

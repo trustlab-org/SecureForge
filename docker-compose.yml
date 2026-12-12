@@ -60,6 +60,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-secureforge}:${POSTGRES_PASSWORD:-secureforge}@postgres:5432/${POSTGRES_DB:-secureforge}
       - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - ELASTICSEARCH_API_KEY=${ELASTICSEARCH_API_KEY:-}
       # API_KEY must be configured in .env
       - API_KEY=${API_KEY}
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
@@ -96,6 +97,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-secureforge}:${POSTGRES_PASSWORD:-secureforge}@postgres:5432/${POSTGRES_DB:-secureforge}
       - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - ELASTICSEARCH_API_KEY=${ELASTICSEARCH_API_KEY:-}
       - API_KEY=${API_KEY}
       - LAB_TARGETS=${LAB_TARGETS:-}
     depends_on:
