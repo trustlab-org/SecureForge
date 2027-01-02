@@ -15,6 +15,12 @@ _SAFE_INDEX_RE = re.compile(r"[^a-z0-9._-]+")
 _SAFE_DOC_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{1,128}$")
 
 
+def elasticsearch_auth_headers() -> dict:
+    """Authorization header for direct Elasticsearch requests, empty when no API key is set."""
+    api_key = os.getenv("ELASTICSEARCH_API_KEY", "").strip()
+    return {"Authorization": f"ApiKey {api_key}"} if api_key else {}
+
+
 class ELKClient:
     """Async telemetry client routing events to Logstash or directly to Elasticsearch."""
 
@@ -24,6 +30,7 @@ class ELKClient:
         # Preserve the Kubernetes Logstash default when no ES endpoint is configured
         if not self.logstash_url and not self.elasticsearch_url:
             self.logstash_url = _DEFAULT_K8S_LOGSTASH_URL
+        self.elasticsearch_headers = elasticsearch_auth_headers()
         self.session: Optional[aiohttp.ClientSession] = None
 
     @staticmethod
@@ -75,14 +82,18 @@ class ELKClient:
             try:
                 if doc_id and _SAFE_DOC_ID_RE.match(str(doc_id)):
                     url = f"{self.elasticsearch_url}/{clean_index}/_doc/{quote(str(doc_id), safe='')}"
-                    async with self.session.put(url, json=event, timeout=timeout) as resp:
+                    async with self.session.put(
+                        url, json=event, headers=self.elasticsearch_headers, timeout=timeout
+                    ) as resp:
                         if resp.status in (200, 201, 202):
                             return True
                         body = await resp.text()
                         logger.warning(f"Elasticsearch index error ({resp.status}): {body[:200]}")
                         return False
                 url = f"{self.elasticsearch_url}/{clean_index}/_doc"
-                async with self.session.post(url, json=event, timeout=timeout) as resp:
+                async with self.session.post(
+                    url, json=event, headers=self.elasticsearch_headers, timeout=timeout
+                ) as resp:
                     if resp.status in (200, 201, 202):
                         return True
                     body = await resp.text()
