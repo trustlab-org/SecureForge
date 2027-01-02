@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
   Clock,
   RefreshCw,
   Terminal,
@@ -22,17 +23,18 @@ import {
 } from "lucide-react";
 
 import { useWebSocket } from "@/hooks/useWebSocket";
-
-type EventItem = {
-  id?: string;
-  type?: string;
-  timestamp?: string;
-  payload?: Record<string, any>;
-  severity?: string;
-  source?: string;
-};
-
 import { api, API_BASE } from "@/lib/api";
+import {
+  buildLiveWindow,
+  dedupeEvents,
+  eventKey,
+  findVisibleAnchor,
+  isAtBottom,
+  LIVE_EVENT_BATCH_MS,
+  LIVE_EVENT_WINDOW,
+  resolveAnchorScrollTop,
+} from "@/lib/liveEventWindow";
+import type { EventItem, RowLayout, ScrollAnchor } from "@/lib/liveEventWindow";
 import { toast } from "sonner";
 
 function normalizeEvent(event: any): EventItem {
@@ -68,23 +70,6 @@ function normalizeEvent(event: any): EventItem {
     severity: event.severity,
     source: event.source,
   };
-}
-
-function dedupeEvents(events: EventItem[]) {
-  const seen = new Set<string>();
-  const result: EventItem[] = [];
-
-  for (const event of events) {
-    const key =
-      event.id ||
-      `${event.timestamp || ""}-${event.type || ""}-${JSON.stringify(event.payload || {})}`;
-
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(event);
-  }
-
-  return result;
 }
 
 function formatTs(ts?: string | null): string {
@@ -216,10 +201,38 @@ function EventPayloadRenderer({ event }: { event: EventItem }) {
   );
 }
 
+function measureRows(container: HTMLDivElement, events: EventItem[]): RowLayout[] {
+  const containerTop = container.getBoundingClientRect().top;
+  const scrollTop = container.scrollTop;
+  return events.map((event, index) => {
+    const rect = container.children[index]?.getBoundingClientRect();
+    return {
+      key: eventKey(event),
+      top: rect ? rect.top - containerTop + scrollTop : 0,
+      height: rect ? rect.height : 0,
+    };
+  });
+}
+
+function captureVisibleAnchor(container: HTMLDivElement, events: EventItem[]): ScrollAnchor | null {
+  const containerTop = container.getBoundingClientRect().top;
+  for (let index = 0; index < container.children.length; index += 1) {
+    const rect = container.children[index].getBoundingClientRect();
+    if (rect.bottom > containerTop) {
+      const event = events[index];
+      return event ? { key: eventKey(event), offset: rect.top - containerTop } : null;
+    }
+  }
+  return null;
+}
+
 const EMPTY_RAW_MESSAGES: any[] = [];
 
 export default function RealtimeOperations() {
   const terminalRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef<ScrollAnchor | null>(null);
+  const followingRef = useRef(true);
+  const [isFollowing, setIsFollowing] = useState(true);
 
   // Live WebSocket state
   const [recentEvents, setRecentEvents] = useState<EventItem[]>([]);
@@ -250,8 +263,9 @@ export default function RealtimeOperations() {
     return () => { mounted = false; };
   }, []);
 
-  const socketState = useWebSocket(wsUrl) as any;
+  const socketState = useWebSocket(wsUrl, { batchMs: LIVE_EVENT_BATCH_MS, maxMessages: LIVE_EVENT_WINDOW }) as any;
   const connected = Boolean(socketState?.connected);
+  const liveDropped = Boolean(socketState?.dropped);
   const rawMessages = Array.isArray(socketState?.messages)
     ? socketState.messages
     : Array.isArray(socketState)
@@ -261,6 +275,11 @@ export default function RealtimeOperations() {
   const liveMessages = useMemo<EventItem[]>(
     () => rawMessages.map(normalizeEvent),
     [rawMessages]
+  );
+
+  const liveWindow = useMemo(
+    () => buildLiveWindow(recentEvents, liveMessages),
+    [recentEvents, liveMessages]
   );
 
   // Load simulations list for the selector
@@ -334,11 +353,19 @@ export default function RealtimeOperations() {
     }
   }, []);
 
+  const resumeFollowing = useCallback(() => {
+    followingRef.current = true;
+    setIsFollowing(true);
+    anchorRef.current = null;
+  }, []);
+
   // Handle simulation selection
   const handleSelectSim = (simId: string) => {
     setSelectedSimId(simId);
     setReplaySuccessMsg(null);
-    if (simId !== "live") {
+    if (simId === "live") {
+      resumeFollowing();
+    } else {
       loadHistoricalEvents(simId);
     }
   };
@@ -352,6 +379,7 @@ export default function RealtimeOperations() {
       setReplaySuccessMsg(`Simulation "${newSim.name || 'Replay'}" launched successfully! Switched to live view.`);
       await loadSimulationsList();
       setSelectedSimId("live");
+      resumeFollowing();
       await loadRecentEvents();
     } catch (err: any) {
       toast.error(`Simulation replay failed: ${err.message || err}`);
@@ -369,21 +397,48 @@ export default function RealtimeOperations() {
         return at - bt;
       });
     }
-    return dedupeEvents([...recentEvents, ...liveMessages]).sort((a, b) => {
-      const at = new Date(a.timestamp || 0).getTime();
-      const bt = new Date(b.timestamp || 0).getTime();
-      return at - bt;
-    });
-  }, [selectedSimId, historicalEvents, recentEvents, liveMessages]);
+    return liveWindow.events;
+  }, [selectedSimId, historicalEvents, liveWindow.events]);
 
   useEffect(() => {
-    if (!isStreamCollapsed) {
-      terminalRef.current?.scrollTo({
-        top: terminalRef.current.scrollHeight,
-        behavior: "smooth",
-      });
+    if (selectedSimId === "live" || isStreamCollapsed) return;
+    terminalRef.current?.scrollTo({
+      top: terminalRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [selectedSimId, activeEvents.length, isStreamCollapsed]);
+
+  useLayoutEffect(() => {
+    const terminal = terminalRef.current;
+    if (!terminal || selectedSimId !== "live" || isStreamCollapsed) return;
+    if (followingRef.current) {
+      terminal.scrollTop = terminal.scrollHeight;
+      anchorRef.current = null;
+      return;
     }
-  }, [activeEvents.length, isStreamCollapsed]);
+    const rows = measureRows(terminal, liveWindow.events);
+    const target = resolveAnchorScrollTop(rows, anchorRef.current);
+    terminal.scrollTop = target.scrollTop;
+    anchorRef.current = findVisibleAnchor(rows, target.scrollTop);
+  }, [liveWindow.events, selectedSimId, isStreamCollapsed]);
+
+  const handleStreamScroll = () => {
+    const terminal = terminalRef.current;
+    if (!terminal || selectedSimId !== "live") return;
+    const atBottom = isAtBottom({
+      scrollTop: terminal.scrollTop,
+      scrollHeight: terminal.scrollHeight,
+      clientHeight: terminal.clientHeight,
+    });
+    followingRef.current = atBottom;
+    setIsFollowing(atBottom);
+    anchorRef.current = atBottom ? null : captureVisibleAnchor(terminal, liveWindow.events);
+  };
+
+  const handleJumpToLatest = useCallback(() => {
+    resumeFollowing();
+    if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+  }, [resumeFollowing]);
 
   const recentCount = recentEvents.length;
   const liveCount = liveMessages.length;
@@ -474,7 +529,9 @@ export default function RealtimeOperations() {
         </div>
 
         <div className="glass-card p-5">
-          <p className="text-xs uppercase tracking-[0.2em] text-white/40">Visible Events</p>
+          <p className="text-xs uppercase tracking-[0.2em] text-white/40">
+            {selectedSimId === "live" ? "Retained Events" : "Visible Events"}
+          </p>
           <div className="mt-3 flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-green-400" />
             <span className="text-xl font-bold text-white">{activeEvents.length}</span>
@@ -571,7 +628,14 @@ export default function RealtimeOperations() {
           <div className="flex items-center gap-3">
             <Terminal className="w-5 h-5 text-purple-400" />
             <h2 className="font-semibold text-white text-base">Event Stream</h2>
-            <span className="text-xs text-white/40 font-mono">({activeEvents.length} events)</span>
+            <span className="text-xs text-white/40 font-mono">
+              ({activeEvents.length} {selectedSimId === "live" ? "retained events" : "events"})
+            </span>
+            {selectedSimId === "live" && !isFollowing && (
+              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                Paused
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
@@ -593,6 +657,17 @@ export default function RealtimeOperations() {
                 </optgroup>
               </select>
             </div>
+
+            {selectedSimId === "live" && !isFollowing && (
+              <button
+                onClick={handleJumpToLatest}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 transition-colors"
+                title="Scroll to the newest events and resume following the live stream"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+                <span>Jump to latest</span>
+              </button>
+            )}
 
             {/* Refresh Button */}
             <button
@@ -631,13 +706,19 @@ export default function RealtimeOperations() {
           </div>
         </div>
 
+        {selectedSimId === "live" && (liveWindow.evictedCount > 0 || liveDropped) && (
+          <div className="border-b border-white/[0.06] bg-amber-500/[0.05] px-6 py-2 text-[11px] text-amber-300/80 font-mono">
+            Earlier events have left the live window. Showing the newest {LIVE_EVENT_WINDOW} events.
+          </div>
+        )}
+
         {/* ── Stream Body (Collapsible) ── */}
         {isStreamCollapsed ? (
           <div className="p-6 bg-black/40 border-t border-white/[0.04] flex items-center justify-between text-xs text-white/50">
             <div className="flex items-center gap-3">
               <span className="w-2.5 h-2.5 rounded-full bg-purple-400 animate-pulse" />
               <span>
-                Event stream collapsed ({activeEvents.length} events logged). More room available for dashboard details.
+                Event stream collapsed ({activeEvents.length} {selectedSimId === "live" ? "retained events" : "events"} logged). More room available for dashboard details.
               </span>
               {latestEvent && (
                 <span className="hidden md:inline text-white/35 font-mono">
@@ -655,6 +736,8 @@ export default function RealtimeOperations() {
         ) : (
           <div
             ref={terminalRef}
+            onScroll={handleStreamScroll}
+            style={{ overflowAnchor: "none" }}
             className="h-[650px] overflow-y-auto p-6 space-y-4 font-mono transition-all"
           >
             {(loadingReplay || loadingSimEvents) && activeEvents.length === 0 ? (
@@ -684,7 +767,7 @@ export default function RealtimeOperations() {
                 </p>
               </div>
             ) : (
-              activeEvents.map((event: EventItem, index: number) => {
+              activeEvents.map((event: EventItem) => {
                 const timestamp = formatTs(event.timestamp);
 
                 const badgeColor =
@@ -700,7 +783,7 @@ export default function RealtimeOperations() {
 
                 return (
                   <div
-                    key={event.id || `${event.timestamp || "event"}-${index}`}
+                    key={eventKey(event)}
                     className="rounded-2xl border border-white/10 bg-black/30 p-4 hover:border-purple-500/30 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-4">
